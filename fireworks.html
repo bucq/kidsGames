@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>きらきらはなび</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #080810;
+      --text: #ffffff;
+      --text-muted: rgba(255,255,255,.55);
+      --accent: #FFD700;
+      --accent-glow: rgba(255,215,0,.45);
+      --pill-ghost: rgba(255,255,255,.08);
+      --pill-border: rgba(255,255,255,.13);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      user-select: none;
+      cursor: crosshair;
+    }
+
+    canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+    #star-canvas { z-index: 0; }
+    #main-canvas { z-index: 1; }
+
+    #ui {
+      position: fixed; inset: 0; z-index: 10;
+      pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+
+    #top-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 28px;
+    }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.3rem, 3.5vw, 2.1rem);
+      color: var(--text);
+      text-shadow: 0 0 28px var(--accent-glow), 3px 3px 0 rgba(180,120,0,.5);
+      letter-spacing: .03em;
+    }
+
+    #color-dot {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 3px solid rgba(255,255,255,.25);
+      background: var(--accent);
+      box-shadow: 0 0 16px var(--accent-glow);
+      transition: background .25s, box-shadow .25s, transform .15s;
+      flex-shrink: 0;
+    }
+
+    #instructions {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px;
+      transition: opacity .6s ease;
+    }
+
+    #instructions.fade-out { opacity: 0; pointer-events: none; }
+
+    .key-icon {
+      font-size: clamp(64px, 14vw, 110px);
+      animation: float 2s ease-in-out infinite;
+      filter: drop-shadow(0 0 24px var(--accent-glow));
+      line-height: 1;
+    }
+
+    @keyframes float {
+      0%,100% { transform: translateY(0) rotate(-3deg); }
+      50%     { transform: translateY(-14px) rotate(3deg); }
+    }
+
+    .press-text {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.6rem, 5vw, 3rem);
+      color: var(--text); text-align: center;
+      text-shadow: 0 0 40px var(--accent-glow);
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+
+    .press-sub {
+      font-size: clamp(.85rem, 1.8vw, 1.15rem);
+      color: var(--text-muted); font-weight: 700; letter-spacing: .05em;
+    }
+
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.6; } }
+
+    #bottom-bar {
+      display: flex; align-items: center; justify-content: center;
+      gap: 12px; padding: 18px 28px;
+      pointer-events: all;
+    }
+
+    .pill {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.9rem, 2vw, 1.1rem);
+      padding: 11px 22px; border-radius: 100px;
+      border: none; cursor: pointer;
+      transition: transform .15s, box-shadow .15s;
+      white-space: nowrap;
+    }
+
+    .pill:hover  { transform: scale(1.06); }
+    .pill:active { transform: scale(.93); }
+
+    #counter-pill {
+      background: var(--pill-ghost); color: var(--text);
+      backdrop-filter: blur(12px); border: 1px solid var(--pill-border);
+      cursor: default; pointer-events: none;
+    }
+
+    #back-btn {
+      background: rgba(255,255,255,.08); color: rgba(255,255,255,.7);
+      border: 1px solid var(--pill-border); backdrop-filter: blur(10px);
+    }
+
+    #back-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+
+    #clear-btn {
+      background: rgba(255,70,70,.85); color: white;
+      box-shadow: 0 4px 22px rgba(255,70,70,.45); backdrop-filter: blur(10px);
+    }
+
+    #clear-btn:hover {
+      background: rgb(255,70,70);
+      box-shadow: 0 6px 30px rgba(255,70,70,.65);
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="star-canvas"></canvas>
+<canvas id="main-canvas"></canvas>
+
+<div id="ui">
+  <div id="top-bar">
+    <div class="game-title">🎆 きらきらはなび</div>
+    <div id="color-dot"></div>
+  </div>
+  <div id="instructions">
+    <div class="key-icon">🎆</div>
+    <div class="press-text">タップしてはなびをあげよう！</div>
+    <div class="press-sub">Tap anywhere · Press any key!</div>
+  </div>
+  <div id="bottom-bar">
+    <button class="pill" id="back-btn">🏠 ホームへ</button>
+    <div class="pill" id="counter-pill">🎆 0 はなび</div>
+    <button class="pill" id="clear-btn">🗑️ クリア</button>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script>
+'use strict';
+const { PALETTE, drawStarBg, easeOut, initAudio, playPlop, playChime } = KidGames;
+
+// ── Canvas setup ──────────────────────────────────────────
+const starCanvas = document.getElementById('star-canvas');
+const mainCanvas = document.getElementById('main-canvas');
+const starCtx    = starCanvas.getContext('2d');
+const ctx        = mainCanvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  [starCanvas, mainCanvas].forEach(c => { c.width = W; c.height = H; });
+  drawStarBg(starCtx, W, H);
+}
+
+// ── Rocket class ──────────────────────────────────────────
+class Rocket {
+  constructor(startX, targetX, targetY) {
+    this.x      = startX;
+    this.y      = H + 10;
+    this.tx     = targetX;
+    this.ty     = targetY;
+    this.color  = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    this.done   = false;
+    this.trail  = [];
+    // Compute velocity to reach target in ~50 frames
+    const dist  = Math.sqrt((this.tx-this.x)**2 + (this.ty-this.y)**2);
+    const frames = 40 + dist / 12;
+    this.vx = (this.tx - this.x) / frames;
+    this.vy = (this.ty - this.y) / frames;
+  }
+
+  update() {
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > 16) this.trail.shift();
+    this.x += this.vx;
+    this.y += this.vy;
+    // Check if past target
+    const dot = (this.x - this.tx) * this.vx + (this.y - this.ty) * this.vy;
+    if (dot >= 0) this.done = true;
+  }
+
+  draw(c) {
+    // Trail
+    for (let i = 0; i < this.trail.length; i++) {
+      const alpha = (i / this.trail.length) * .6;
+      const r     = (i / this.trail.length) * 3;
+      c.globalAlpha = alpha;
+      c.fillStyle   = this.color;
+      c.beginPath(); c.arc(this.trail[i].x, this.trail[i].y, r, 0, Math.PI*2); c.fill();
+    }
+    // Head
+    c.globalAlpha = 1;
+    c.fillStyle   = '#ffffff';
+    c.beginPath(); c.arc(this.x, this.y, 3.5, 0, Math.PI*2); c.fill();
+  }
+}
+
+// ── Particle class ────────────────────────────────────────
+class Particle {
+  constructor(x, y, color, idx, total) {
+    this.x     = x;
+    this.y     = y;
+    const ang  = (idx / total) * Math.PI * 2 + (Math.random() - .5) * .3;
+    const spd  = 2.5 + Math.random() * 3.5;
+    this.vx    = Math.cos(ang) * spd;
+    this.vy    = Math.sin(ang) * spd;
+    this.color = color;
+    this.r     = 2.5 + Math.random() * 2.5;
+    this.life  = 0;
+    this.max   = 65 + Math.random() * 30;
+    this.done  = false;
+    // Some particles are "glitter" (tiny, fast-fading)
+    this.glitter = Math.random() < .3;
+    if (this.glitter) { this.r *= .55; this.max *= .65; }
+  }
+
+  update() {
+    this.life++;
+    this.x  += this.vx;
+    this.y  += this.vy;
+    this.vy += .055; // gravity
+    this.vx *= .985; // drag
+    if (this.life >= this.max) this.done = true;
+  }
+
+  draw(c) {
+    const alpha = (1 - this.life / this.max);
+    c.globalAlpha = alpha * .9;
+    c.fillStyle   = this.color;
+    const r = this.r * (1 - this.life / this.max * .3);
+    c.beginPath(); c.arc(this.x, this.y, r, 0, Math.PI * 2); c.fill();
+  }
+}
+
+// ── Firework burst ────────────────────────────────────────
+const MAX_PARTICLES = 180;
+
+function createBurst(x, y) {
+  // Trim oldest particles if near cap
+  if (particles.length > MAX_PARTICLES * 0.75) {
+    particles.splice(0, particles.length - Math.floor(MAX_PARTICLES * 0.55));
+  }
+  const color1 = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+  const color2 = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+  const n = 24 + Math.floor(Math.random() * 12);
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const col = Math.random() < .6 ? color1 : color2;
+    pts.push(new Particle(x, y, col, i, n));
+  }
+  // Inner cluster (slower)
+  const inner = 8 + Math.floor(Math.random() * 6);
+  for (let i = 0; i < inner; i++) {
+    const p = new Particle(x, y, '#ffffff', i, inner);
+    p.vx *= .4; p.vy *= .4; p.r *= .5; p.max *= .6;
+    pts.push(p);
+  }
+  return pts;
+}
+
+// ── Game state ────────────────────────────────────────────
+const rockets    = [];
+const particles  = [];
+let   fwCount    = 0;
+let   firstPress = true;
+let   lastLaunch = 0;
+const AUTO_DELAY = 3500;
+
+const instructions = document.getElementById('instructions');
+const counterPill  = document.getElementById('counter-pill');
+const colorDot     = document.getElementById('color-dot');
+
+let colorIdx = 0;
+function updateDot() {
+  const c = PALETTE[(colorIdx++) % PALETTE.length];
+  colorDot.style.background = c;
+  colorDot.style.boxShadow  = `0 0 16px ${c}99`;
+  colorDot.style.transform  = 'scale(1.35)';
+  setTimeout(() => { colorDot.style.transform = ''; }, 160);
+}
+
+function launch(targetX, targetY) {
+  initAudio();
+  lastLaunch = Date.now();
+
+  if (firstPress) {
+    firstPress = false;
+    instructions.classList.add('fade-out');
+    setTimeout(() => { instructions.style.display = 'none'; }, 700);
+  }
+
+  targetX = Math.max(60, Math.min(W - 60, targetX));
+  targetY = Math.max(60, Math.min(H - 60, targetY));
+
+  const startX = targetX + (Math.random() - .5) * 80;
+  rockets.push(new Rocket(startX, targetX, targetY));
+  fwCount++;
+  counterPill.textContent = `🎆 ${fwCount} はなび`;
+  updateDot();
+  // Whistle-like rising sound
+  playPlop();
+}
+
+// ── Input ─────────────────────────────────────────────────
+mainCanvas.addEventListener('click', e => { launch(e.clientX, e.clientY); });
+mainCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) launch(t.clientX, t.clientY);
+}, { passive: false });
+
+let lastKey = 0;
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['F5','F11','F12'].includes(e.key)) return;
+  e.preventDefault();
+  const now = Date.now();
+  if (e.repeat && now - lastKey < 400) return;
+  lastKey = now;
+  const x = 80 + Math.random() * (W - 160);
+  const y = 60 + Math.random() * (H * .6);
+  launch(x, y);
+});
+
+// ── Auto-launch when idle ─────────────────────────────────
+function autoLaunch() {
+  if (Date.now() - lastLaunch > AUTO_DELAY) {
+    const x = 80 + Math.random() * (W - 160);
+    const y = 60 + Math.random() * (H * .55);
+    const startX = x + (Math.random() - .5) * 60;
+    rockets.push(new Rocket(startX, x, y));
+    // Auto doesn't increment count or update dot
+    lastLaunch = Date.now();
+    playPlop();
+  }
+  setTimeout(autoLaunch, 1500);
+}
+setTimeout(autoLaunch, AUTO_DELAY);
+
+// ── Clear ─────────────────────────────────────────────────
+document.getElementById('clear-btn').addEventListener('click', () => {
+  rockets.length = 0;
+  particles.length = 0;
+  fwCount = 0;
+  counterPill.textContent = '🎆 0 はなび';
+  if (!firstPress) {
+    firstPress = true;
+    instructions.style.display = '';
+    requestAnimationFrame(() => instructions.classList.remove('fade-out'));
+  }
+});
+
+document.getElementById('back-btn').addEventListener('click', () => {
+  location.href = 'index.html';
+});
+
+// ── Animation loop ────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  ctx.clearRect(0, 0, W, H);
+
+  // Update rockets, burst when done
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i];
+    r.update(); r.draw(ctx);
+    if (r.done) {
+      particles.push(...createBurst(r.x, r.y));
+      rockets.splice(i, 1);
+      playChime();
+    }
+  }
+
+  // Update particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.update(); p.draw(ctx);
+    if (p.done) particles.splice(i, 1);
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+// ── Init ──────────────────────────────────────────────────
+resize();
+window.addEventListener('resize', resize);
+animate();
+</script>
+</body>
+</html>

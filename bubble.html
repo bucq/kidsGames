@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>シャボンだま</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #080810;
+      --text: #ffffff;
+      --text-muted: rgba(255,255,255,.55);
+      --accent: #00CCFF;
+      --accent-glow: rgba(0,204,255,.45);
+      --pill-ghost: rgba(255,255,255,.08);
+      --pill-border: rgba(255,255,255,.13);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      user-select: none;
+      cursor: crosshair;
+    }
+
+    canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+    #star-canvas { z-index: 0; }
+    #main-canvas { z-index: 1; }
+
+    #ui {
+      position: fixed; inset: 0; z-index: 10;
+      pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+
+    #top-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 28px;
+    }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.3rem, 3.5vw, 2.1rem);
+      color: var(--text);
+      text-shadow: 0 0 28px var(--accent-glow), 3px 3px 0 rgba(0,100,200,.5);
+      letter-spacing: .03em;
+    }
+
+    #color-dot {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 3px solid rgba(255,255,255,.25);
+      background: var(--accent);
+      box-shadow: 0 0 16px var(--accent-glow);
+      transition: transform .15s;
+      flex-shrink: 0;
+    }
+
+    #instructions {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px;
+      transition: opacity .6s ease;
+    }
+
+    #instructions.fade-out { opacity: 0; pointer-events: none; }
+
+    .key-icon {
+      font-size: clamp(64px, 14vw, 110px);
+      animation: float 2s ease-in-out infinite;
+      filter: drop-shadow(0 0 24px var(--accent-glow));
+      line-height: 1;
+    }
+
+    @keyframes float {
+      0%,100% { transform: translateY(0) rotate(-3deg); }
+      50%     { transform: translateY(-14px) rotate(3deg); }
+    }
+
+    .press-text {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.6rem, 5vw, 3rem);
+      color: var(--text); text-align: center;
+      text-shadow: 0 0 40px var(--accent-glow);
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+
+    .press-sub {
+      font-size: clamp(.85rem, 1.8vw, 1.15rem);
+      color: var(--text-muted); font-weight: 700; letter-spacing: .05em;
+    }
+
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.6; } }
+
+    #bottom-bar {
+      display: flex; align-items: center; justify-content: center;
+      gap: 12px; padding: 18px 28px;
+      pointer-events: all;
+    }
+
+    .pill {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.9rem, 2vw, 1.1rem);
+      padding: 11px 22px; border-radius: 100px;
+      border: none; cursor: pointer;
+      transition: transform .15s, box-shadow .15s;
+      white-space: nowrap;
+    }
+
+    .pill:hover  { transform: scale(1.06); }
+    .pill:active { transform: scale(.93); }
+
+    #counter-pill {
+      background: var(--pill-ghost); color: var(--text);
+      backdrop-filter: blur(12px); border: 1px solid var(--pill-border);
+      cursor: default; pointer-events: none;
+    }
+
+    #back-btn {
+      background: rgba(255,255,255,.08); color: rgba(255,255,255,.7);
+      border: 1px solid var(--pill-border); backdrop-filter: blur(10px);
+    }
+
+    #back-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+
+    #clear-btn {
+      background: rgba(255,70,70,.85); color: white;
+      box-shadow: 0 4px 22px rgba(255,70,70,.45); backdrop-filter: blur(10px);
+    }
+
+    #clear-btn:hover {
+      background: rgb(255,70,70);
+      box-shadow: 0 6px 30px rgba(255,70,70,.65);
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="star-canvas"></canvas>
+<canvas id="main-canvas"></canvas>
+
+<div id="ui">
+  <div id="top-bar">
+    <div class="game-title">🫧 シャボンだま</div>
+    <div id="color-dot"></div>
+  </div>
+  <div id="instructions">
+    <div class="key-icon">🫧</div>
+    <div class="press-text">あわをタップしてぱちん！</div>
+    <div class="press-sub">Tap bubbles to pop them!</div>
+  </div>
+  <div id="bottom-bar">
+    <button class="pill" id="back-btn">🏠 ホームへ</button>
+    <div class="pill" id="counter-pill">💥 0 ぱちん</div>
+    <button class="pill" id="clear-btn">🗑️ クリア</button>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script>
+'use strict';
+const { PALETTE, drawStarBg, easeOut, initAudio, playPop } = KidGames;
+
+// ── Canvas setup ──────────────────────────────────────────
+const starCanvas = document.getElementById('star-canvas');
+const mainCanvas = document.getElementById('main-canvas');
+const starCtx    = starCanvas.getContext('2d');
+const ctx        = mainCanvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  [starCanvas, mainCanvas].forEach(c => { c.width = W; c.height = H; });
+  drawStarBg(starCtx, W, H);
+}
+
+// ── Bubble class ──────────────────────────────────────────
+class Bubble {
+  constructor() { this.respawn(); }
+
+  respawn() {
+    this.x     = 40 + Math.random() * (W - 80);
+    this.y     = H + 20 + Math.random() * H * .4;
+    this.r     = 18 + Math.random() * 52;
+    this.vy    = -.45 - Math.random() * .7;
+    this.vx    = (Math.random() - .5) * .35;
+    this.wobble = Math.random() * Math.PI * 2;
+    this.color  = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    this.alive  = true;
+  }
+
+  update() {
+    this.y     += this.vy;
+    this.x     += this.vx + Math.sin(this.wobble) * .35;
+    this.wobble += .025;
+    if (this.y + this.r < -10) this.respawn();
+  }
+
+  draw(c) {
+    // Pearl gradient body
+    const grad = c.createRadialGradient(
+      this.x - this.r * .32, this.y - this.r * .35, this.r * .04,
+      this.x, this.y, this.r
+    );
+    grad.addColorStop(0, 'rgba(255,255,255,.38)');
+    grad.addColorStop(.45, this.color + '5a');
+    grad.addColorStop(1, this.color + '20');
+    c.beginPath(); c.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    c.fillStyle = grad; c.fill();
+
+    // Rim
+    c.beginPath(); c.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    c.strokeStyle = this.color + 'bb'; c.lineWidth = 1.8; c.stroke();
+
+    // Specular highlight
+    c.beginPath();
+    c.arc(this.x - this.r * .33, this.y - this.r * .33, this.r * .23, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,255,255,.5)'; c.fill();
+
+    // Small secondary specular
+    c.beginPath();
+    c.arc(this.x + this.r * .2, this.y - this.r * .1, this.r * .08, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,255,255,.3)'; c.fill();
+  }
+
+  hitTest(px, py) {
+    const dx = px - this.x, dy = py - this.y;
+    return dx * dx + dy * dy <= this.r * this.r;
+  }
+}
+
+// ── Pop effect class ──────────────────────────────────────
+class PopEffect {
+  constructor(x, y, r, color) {
+    this.x = x; this.y = y; this.color = color;
+    this.progress = 0;
+    this.speed    = .045 + Math.random() * .025;
+    this.done     = false;
+
+    // Ripple rings
+    this.rings = [
+      { rMul: 1, width: 2.5 },
+      { rMul: 1.5, width: 1.5 },
+    ];
+
+    // Sparkle particles
+    this.sparks = [];
+    const n = 8 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + Math.random() * .4;
+      const spd = 1.5 + Math.random() * 2.5;
+      this.sparks.push({
+        x: x, y: y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        r: 2 + Math.random() * 3,
+      });
+    }
+
+    this.baseR = r;
+  }
+
+  update() {
+    this.progress = Math.min(1, this.progress + this.speed);
+    for (const s of this.sparks) { s.x += s.vx; s.y += s.vy; s.vy += .07; }
+    if (this.progress >= 1) this.done = true;
+  }
+
+  draw(c) {
+    const t = this.progress;
+
+    // Ripple rings
+    for (const ring of this.rings) {
+      const et = easeOut(t, 2);
+      const alpha = (1 - t) * .7;
+      if (alpha <= 0) continue;
+      c.globalAlpha = alpha;
+      c.beginPath();
+      c.arc(this.x, this.y, this.baseR * ring.rMul * (1 + et * .8), 0, Math.PI * 2);
+      c.strokeStyle = this.color;
+      c.lineWidth = ring.width * (1 - t * .5);
+      c.stroke();
+    }
+
+    // Sparks
+    const sparkAlpha = 1 - t;
+    c.fillStyle = this.color;
+    for (const s of this.sparks) {
+      c.globalAlpha = sparkAlpha * .9;
+      c.beginPath();
+      c.arc(s.x, s.y, s.r * (1 - t * .5), 0, Math.PI * 2);
+      c.fill();
+    }
+
+    c.globalAlpha = 1;
+  }
+}
+
+// ── Game state ────────────────────────────────────────────
+const BUBBLE_COUNT = 12;
+const bubbles      = Array.from({ length: BUBBLE_COUNT }, () => new Bubble());
+// Stagger initial positions
+bubbles.forEach((b, i) => { b.y = H - (i / BUBBLE_COUNT) * H * 1.2 - b.r; });
+
+const effects      = [];
+let popCount       = 0;
+let firstPop       = true;
+
+const instructions = document.getElementById('instructions');
+const counterPill  = document.getElementById('counter-pill');
+const colorDot     = document.getElementById('color-dot');
+
+// Cycle accent color for the dot
+let colorIdx = 0;
+function nextColor() {
+  const c = PALETTE[(colorIdx++) % PALETTE.length];
+  colorDot.style.background = c;
+  colorDot.style.boxShadow  = `0 0 16px ${c}99`;
+  colorDot.style.transform  = 'scale(1.35)';
+  setTimeout(() => { colorDot.style.transform = ''; }, 160);
+  return c;
+}
+
+function tryPop(px, py) {
+  initAudio();
+
+  if (firstPop) {
+    firstPop = false;
+    instructions.classList.add('fade-out');
+    setTimeout(() => { instructions.style.display = 'none'; }, 700);
+  }
+
+  // Collect all bubbles under the point (largest to smallest pick)
+  let popped = false;
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    if (!b.alive) continue;
+    if (b.hitTest(px, py)) {
+      const col = nextColor();
+      effects.push(new PopEffect(b.x, b.y, b.r, col));
+      b.respawn();
+      popCount++;
+      counterPill.textContent = `💥 ${popCount} ぱちん`;
+      playPop();
+      popped = true;
+      break; // pop one at a time
+    }
+  }
+
+  // Miss feedback: just play a softer pop anyway for kids
+  if (!popped) {
+    // Spawn a new bubble at the tap point for bonus fun
+    const spare = bubbles.reduce((prev, curr) =>
+      (curr.y > prev.y ? curr : prev), bubbles[0]);
+    spare.x = Math.max(40, Math.min(W-40, px));
+    spare.y = py;
+    spare.vy = -.6 - Math.random() * .5;
+  }
+}
+
+// ── Input ─────────────────────────────────────────────────
+mainCanvas.addEventListener('click', e => { tryPop(e.clientX, e.clientY); });
+mainCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) tryPop(t.clientX, t.clientY);
+}, { passive: false });
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['F5','F11','F12'].includes(e.key)) return;
+  e.preventDefault();
+  // Key press pops the largest visible bubble or spawns one
+  const biggest = bubbles.filter(b => b.y < H && b.y > 0)
+    .sort((a, b) => b.r - a.r)[0];
+  if (biggest) tryPop(biggest.x, biggest.y);
+});
+
+// ── Clear ─────────────────────────────────────────────────
+document.getElementById('clear-btn').addEventListener('click', () => {
+  effects.length = 0;
+  bubbles.forEach(b => b.respawn());
+  popCount = 0;
+  counterPill.textContent = '💥 0 ぱちん';
+  if (!firstPop) {
+    firstPop = true;
+    instructions.style.display = '';
+    requestAnimationFrame(() => instructions.classList.remove('fade-out'));
+  }
+});
+
+document.getElementById('back-btn').addEventListener('click', () => {
+  location.href = 'index.html';
+});
+
+// ── Animation loop ────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  ctx.clearRect(0, 0, W, H);
+
+  for (const b of bubbles) { b.update(); b.draw(ctx); }
+
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const ef = effects[i];
+    ef.update(); ef.draw(ctx);
+    if (ef.done) effects.splice(i, 1);
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────
+resize();
+window.addEventListener('resize', resize);
+animate();
+</script>
+</body>
+</html>

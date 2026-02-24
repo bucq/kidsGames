@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>くだものキャッチ！</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #080810;
+      --text: #ffffff;
+      --text-muted: rgba(255,255,255,.55);
+      --accent: #88FF00;
+      --accent-glow: rgba(136,255,0,.4);
+      --pill-ghost: rgba(255,255,255,.08);
+      --pill-border: rgba(255,255,255,.13);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      user-select: none;
+    }
+
+    canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+    #star-canvas { z-index: 0; }
+    #main-canvas { z-index: 1; }
+
+    #ui {
+      position: fixed; inset: 0; z-index: 10;
+      pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+
+    #top-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 28px;
+    }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.3rem, 3.5vw, 2.1rem);
+      color: var(--text);
+      text-shadow: 0 0 28px var(--accent-glow), 3px 3px 0 rgba(60,140,0,.5);
+      letter-spacing: .03em;
+    }
+
+    #score-display {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.2rem, 3vw, 1.8rem);
+      color: var(--accent);
+      text-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    #bottom-bar {
+      display: flex; align-items: center; justify-content: center;
+      gap: 12px; padding: 18px 28px;
+      pointer-events: all;
+    }
+
+    .pill {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.9rem, 2vw, 1.1rem);
+      padding: 11px 22px; border-radius: 100px;
+      border: none; cursor: pointer;
+      transition: transform .15s, box-shadow .15s;
+      white-space: nowrap;
+    }
+
+    .pill:hover  { transform: scale(1.06); }
+    .pill:active { transform: scale(.93); }
+
+    #back-btn {
+      background: rgba(255,255,255,.08); color: rgba(255,255,255,.7);
+      border: 1px solid var(--pill-border); backdrop-filter: blur(10px);
+    }
+
+    #back-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+
+    /* Touch basket control strip */
+    #basket-zone {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 140px;
+      z-index: 5;
+      pointer-events: all;
+      cursor: crosshair;
+    }
+
+    /* Controls hint */
+    #hint {
+      position: fixed;
+      bottom: 80px; left: 50%; transform: translateX(-50%);
+      z-index: 10;
+      font-size: clamp(.7rem, 1.5vw, .85rem);
+      color: rgba(255,255,255,.3);
+      font-weight: 700;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="star-canvas"></canvas>
+<canvas id="main-canvas"></canvas>
+
+<div id="basket-zone"></div>
+
+<div id="ui">
+  <div id="top-bar">
+    <div class="game-title">🍎 くだものキャッチ！</div>
+    <div id="score-display">⭐ 0</div>
+  </div>
+  <div id="bottom-bar">
+    <button class="pill" id="back-btn">🏠 ホームへ</button>
+  </div>
+</div>
+
+<div id="hint">← → キーでうごかそう！ · スワイプでうごかそう！</div>
+
+<script src="shared.js"></script>
+<script>
+'use strict';
+const { drawStarBg, initAudio, playChime, playPop } = KidGames;
+
+// ── Canvas setup ──────────────────────────────────────────
+const starCanvas = document.getElementById('star-canvas');
+const mainCanvas = document.getElementById('main-canvas');
+const starCtx    = starCanvas.getContext('2d');
+const ctx        = mainCanvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  [starCanvas, mainCanvas].forEach(c => { c.width = W; c.height = H; });
+  drawStarBg(starCtx, W, H);
+  basket.y = H - 50;
+}
+
+// ── Basket ────────────────────────────────────────────────
+const basket = {
+  x: 0, y: 0,
+  w: 90, h: 22,
+  targetX: 0,
+  speed: 11,
+
+  draw(c) {
+    this.x += (this.targetX - this.x) * .14;
+    const grad = c.createLinearGradient(this.x-this.w/2, this.y, this.x+this.w/2, this.y+this.h);
+    grad.addColorStop(0, '#88FF00cc');
+    grad.addColorStop(1, '#00CC44aa');
+    c.fillStyle = grad;
+    c.shadowColor = '#88FF00'; c.shadowBlur = 8;
+    c.beginPath(); c.roundRect(this.x-this.w/2, this.y, this.w, this.h, 10); c.fill();
+    c.shadowBlur  = 0;
+    // Rim highlight
+    c.fillStyle = 'rgba(255,255,255,.3)';
+    c.beginPath(); c.roundRect(this.x-this.w/2+4, this.y+3, this.w-8, 5, 4); c.fill();
+  },
+
+  collides(fx, fy, fr) {
+    return fy + fr >= this.y &&
+           fy - fr <= this.y + this.h &&
+           fx + fr >= this.x - this.w/2 &&
+           fx - fr <= this.x + this.w/2;
+  }
+};
+
+// ── Fruit ─────────────────────────────────────────────────
+const FRUITS = ['🍎','🍊','🍋','🍇','🍓','🍑','🍍','🥝','🍒','🍈'];
+let fruit = null;
+
+function spawnFruit() {
+  return {
+    x: 50 + Math.random() * (W - 100),
+    y: -30,
+    vy: 1.8 + Math.random() * 1.2,
+    emoji: FRUITS[Math.floor(Math.random() * FRUITS.length)],
+    r: 22,
+    caught: false,
+    catchAnim: 0,
+  };
+}
+
+// ── Catch celebrations ────────────────────────────────────
+const celebrations = []; // { x, y, text, life, max }
+
+function celebrateAt(x, y) {
+  const texts = ['やったー！','すごい！','ナイス！','ぐっじょぶ！','かんぺき！'];
+  celebrations.push({
+    x, y,
+    text: texts[Math.floor(Math.random()*texts.length)],
+    vy: -2.5, life: 0, max: 60,
+  });
+}
+
+// ── Score & state ─────────────────────────────────────────
+let score = 0;
+const scoreEl = document.getElementById('score-display');
+
+// ── Input ─────────────────────────────────────────────────
+const keys = { left: false, right: false };
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft'  || e.key === 'a') keys.left  = true;
+  if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+  // Touch any key = move toward fruit
+  if (!['ArrowLeft','ArrowRight','a','d'].includes(e.key) && fruit) {
+    basket.targetX = fruit.x;
+  }
+});
+
+document.addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft'  || e.key === 'a') keys.left  = false;
+  if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+});
+
+// Touch/mouse on basket zone
+const basketZone = document.getElementById('basket-zone');
+
+function handleTouchMove(clientX) {
+  basket.targetX = Math.max(basket.w/2, Math.min(W - basket.w/2, clientX));
+}
+
+basketZone.addEventListener('pointermove', e => { handleTouchMove(e.clientX); });
+basketZone.addEventListener('touchmove', e => {
+  e.preventDefault();
+  handleTouchMove(e.changedTouches[0].clientX);
+}, { passive: false });
+
+mainCanvas.addEventListener('pointermove', e => { handleTouchMove(e.clientX); });
+
+document.getElementById('back-btn').addEventListener('click', () => {
+  location.href = 'index.html';
+});
+
+// ── Animation loop ────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  ctx.clearRect(0, 0, W, H);
+
+  // Keyboard basket movement
+  const spd = basket.speed;
+  if (keys.left)  basket.targetX = Math.max(basket.w/2, basket.targetX - spd);
+  if (keys.right) basket.targetX = Math.min(W - basket.w/2, basket.targetX + spd);
+
+  // Spawn fruit
+  if (!fruit) fruit = spawnFruit();
+
+  // Update fruit
+  if (!fruit.caught) {
+    fruit.y += fruit.vy;
+
+    // Check catch
+    if (basket.collides(fruit.x, fruit.y, fruit.r)) {
+      fruit.caught = true;
+      score++;
+      scoreEl.textContent = `⭐ ${score}`;
+      initAudio();
+      playChime();
+      celebrateAt(fruit.x, fruit.y - 30);
+    }
+
+    // Missed
+    if (fruit.y > H + 50) {
+      fruit = spawnFruit();
+    }
+  } else {
+    // Caught bounce animation
+    fruit.catchAnim++;
+    fruit.y -= 3;
+    if (fruit.catchAnim > 25) fruit = null;
+  }
+
+  // Draw fruit
+  if (fruit) {
+    const scale = fruit.caught ? 1 + Math.sin(fruit.catchAnim * .25) * .25 : 1;
+    ctx.save();
+    ctx.font = `${fruit.r * 2 * scale}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fruit.emoji, fruit.x, fruit.y);
+    ctx.restore();
+  }
+
+  // Draw basket
+  basket.draw(ctx);
+
+  // Celebrations
+  ctx.font = `bold ${Math.min(22, W * .04)}px 'M PLUS Rounded 1c', sans-serif`;
+  ctx.textAlign = 'center';
+  for (let i = celebrations.length - 1; i >= 0; i--) {
+    const cel = celebrations[i];
+    cel.life++;
+    cel.y += cel.vy; cel.vy *= .94;
+    const alpha = 1 - cel.life / cel.max;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle   = '#FFD700';
+    ctx.shadowColor = '#FF8800'; ctx.shadowBlur = 14;
+    ctx.fillText(cel.text, cel.x, cel.y);
+    if (cel.life >= cel.max) celebrations.splice(i, 1);
+  }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+}
+
+// ── Init ──────────────────────────────────────────────────
+resize();
+window.addEventListener('resize', resize);
+basket.x = basket.targetX = W / 2;
+basket.y = H - 50;
+animate();
+</script>
+</body>
+</html>

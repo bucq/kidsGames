@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>キッズゲームランド！</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #080810;
+      --text: #ffffff;
+      --text-muted: rgba(255,255,255,.5);
+      --glass-bg: rgba(255,255,255,.04);
+      --glass-border: rgba(255,255,255,.10);
+    }
+
+    html, body {
+      width: 100%; min-height: 100%;
+      background: var(--bg);
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      user-select: none;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated background canvas ── */
+    #star-canvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* ── Noise grain overlay ── */
+    #grain {
+      position: fixed;
+      inset: 0; z-index: 1;
+      pointer-events: none;
+      opacity: .028;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      background-size: 200px 200px;
+    }
+
+    /* ── UI layer ── */
+    #ui {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    #header {
+      padding: 28px 36px 0;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .title-wrap { display: flex; flex-direction: column; gap: 5px; }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.8rem, 5vw, 3rem);
+      background: linear-gradient(90deg, #FFD700, #FF4488, #00CCFF, #88FF00, #FFD700);
+      background-size: 300% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: gradShift 8s linear infinite;
+      letter-spacing: .02em;
+      line-height: 1;
+    }
+
+    @keyframes gradShift {
+      0%   { background-position: 0% 50%; }
+      100% { background-position: 300% 50%; }
+    }
+
+    .sub-title {
+      font-size: clamp(.78rem, 1.6vw, .96rem);
+      color: var(--text-muted);
+      font-weight: 700;
+      letter-spacing: .06em;
+    }
+
+    /* Floating emoji */
+    #floaters {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding-top: 4px;
+    }
+
+    .floater {
+      font-size: clamp(1.1rem, 2.5vw, 1.55rem);
+      display: inline-block;
+      animation: float 2.2s ease-in-out infinite;
+      filter: drop-shadow(0 0 8px rgba(255,255,255,.2));
+    }
+
+    @keyframes float {
+      0%,100% { transform: translateY(0) rotate(-5deg); }
+      50%     { transform: translateY(-10px) rotate(5deg); }
+    }
+
+    /* ── Bento grid ── */
+    #grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: auto;
+      gap: 16px;
+      padding: 24px 36px 36px;
+    }
+
+    /* Featured card: ink-splash spans 2 columns */
+    .card:first-child {
+      grid-column: span 2;
+    }
+
+    /* Last card (echo): spans 2 columns, centered */
+    .card:last-child {
+      grid-column: 2 / span 2;
+    }
+
+    /* ── Card ── */
+    .card {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1.5px solid var(--glass-border);
+      background: var(--glass-bg);
+      transition: transform .25s cubic-bezier(.34,1.56,.64,1),
+                  box-shadow .25s ease,
+                  border-color .25s ease;
+      animation: cardIn .55s cubic-bezier(.34,1.56,.64,1) both;
+      min-height: 180px;
+    }
+
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(28px) scale(.96); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .card:hover {
+      transform: translateY(-7px) scale(1.035);
+    }
+
+    .card:active {
+      transform: scale(.95);
+      transition-duration: .1s;
+    }
+
+    /* Featured glow pulse */
+    .card.featured {
+      animation: cardIn .55s cubic-bezier(.34,1.56,.64,1) both,
+                 featuredGlow 3s ease-in-out infinite;
+    }
+
+    @keyframes featuredGlow {
+      0%,100% { box-shadow: 0 0 24px rgba(255,0,68,.25); }
+      50%     { box-shadow: 0 0 48px rgba(255,0,68,.55), 0 0 80px rgba(255,0,68,.15); }
+    }
+
+    /* Preview canvas fills the card */
+    .card canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+
+    /* Text overlay at the bottom */
+    .card-overlay {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      background: linear-gradient(to top, rgba(4,4,14,.92) 0%, rgba(4,4,14,.5) 60%, transparent 100%);
+      padding: 36px 16px 14px;
+      transition: background .25s;
+    }
+
+    .card:hover .card-overlay {
+      background: linear-gradient(to top, rgba(4,4,14,.96) 0%, rgba(4,4,14,.7) 60%, transparent 100%);
+    }
+
+    .card-emoji {
+      font-size: 1.3rem;
+      line-height: 1;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .card-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.95rem, 2vw, 1.15rem);
+      color: var(--text);
+      line-height: 1.15;
+      display: block;
+    }
+
+    .card-desc {
+      font-size: clamp(.68rem, 1.3vw, .78rem);
+      color: var(--text-muted);
+      font-weight: 700;
+      line-height: 1.4;
+      margin-top: 2px;
+      display: block;
+    }
+
+    /* ── Bottom bar ── */
+    #bottom-bar {
+      padding: 12px 36px 26px;
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .pill {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.85rem, 1.8vw, 1rem);
+      padding: 9px 20px;
+      border-radius: 100px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      color: var(--text-muted);
+      backdrop-filter: blur(10px);
+      cursor: default;
+      white-space: nowrap;
+    }
+
+    /* ── Mobile ── */
+    @media (max-width: 700px) {
+      #header { padding: 20px 18px 0; }
+      #grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+        padding: 16px 18px 24px;
+      }
+      .card:first-child { grid-column: span 2; }
+      .card:last-child  { grid-column: span 2; }
+      #bottom-bar { padding: 10px 18px 20px; }
+    }
+
+    @media (max-width: 380px) {
+      #grid { grid-template-columns: 1fr; }
+      .card:first-child, .card:last-child { grid-column: span 1; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="star-canvas"></canvas>
+<div id="grain"></div>
+
+<div id="ui">
+  <header id="header">
+    <div class="title-wrap">
+      <div class="game-title">✨ キッズゲームランド！</div>
+      <div class="sub-title">すきなゲームをえらんでね！ · Pick a game!</div>
+    </div>
+    <div id="floaters"></div>
+  </header>
+
+  <main id="grid"></main>
+
+  <footer id="bottom-bar">
+    <div class="pill">🎮 8 ゲーム</div>
+  </footer>
+</div>
+
+<script src="shared.js"></script>
+<script>
+'use strict';
+
+// ── Background: offscreen static layer + particle overlay ─
+const starCanvas = document.getElementById('star-canvas');
+const sCtx = starCanvas.getContext('2d');
+let W = 0, H = 0;
+
+// Static background rendered once to an offscreen canvas
+let staticBg = null;
+
+function buildStaticBg() {
+  staticBg = document.createElement('canvas');
+  staticBg.width  = W;
+  staticBg.height = H;
+  const oc = staticBg.getContext('2d');
+
+  const grad = oc.createRadialGradient(W*.5, H*.4, 0, W*.5, H*.5, Math.max(W,H)*.75);
+  grad.addColorStop(0, '#12122c');
+  grad.addColorStop(.5, '#0a0a1a');
+  grad.addColorStop(1, '#080810');
+  oc.fillStyle = grad;
+  oc.fillRect(0, 0, W, H);
+
+  oc.fillStyle = 'rgba(255,255,255,.055)';
+  const gs = 46;
+  for (let x = gs/2; x < W; x += gs)
+    for (let y = gs/2; y < H; y += gs) {
+      oc.beginPath(); oc.arc(x, y, .75, 0, Math.PI*2); oc.fill();
+    }
+}
+
+// Drifting particles (small count, no shadowBlur)
+const particles = [];
+const PARTICLE_COUNT = 40;
+
+function initParticles() {
+  particles.length = 0;
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    particles.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      vx: (Math.random() - .5) * .25,
+      vy: (Math.random() - .5) * .25,
+      r: .35 + Math.random() * 1.1,
+      alpha: .1 + Math.random() * .45,
+    });
+  }
+}
+
+function drawParticles() {
+  // Composite static layer (very fast)
+  sCtx.drawImage(staticBg, 0, 0);
+  // Particles only
+  sCtx.fillStyle = '#ffffff';
+  for (const p of particles) {
+    p.x += p.vx; p.y += p.vy;
+    if (p.x < -2) p.x = W + 2; else if (p.x > W + 2) p.x = -2;
+    if (p.y < -2) p.y = H + 2; else if (p.y > H + 2) p.y = -2;
+    sCtx.globalAlpha = p.alpha;
+    sCtx.beginPath(); sCtx.arc(p.x, p.y, p.r, 0, Math.PI*2); sCtx.fill();
+  }
+  sCtx.globalAlpha = 1;
+}
+
+function resize() {
+  W = starCanvas.width  = window.innerWidth;
+  H = starCanvas.height = window.innerHeight;
+  buildStaticBg();
+  initParticles();
+}
+
+// ── Preview frame functions registry ─────────────────────
+// Each preview registers a frame() function here.
+// ONE master loop runs all of them at ~20fps.
+const previewFrames = [];
+
+// ── Master animation loop ─────────────────────────────────
+const PREVIEW_FPS      = 20;
+const PREVIEW_INTERVAL = 1000 / PREVIEW_FPS;
+let   lastPreviewTime  = 0;
+
+function masterLoop(now) {
+  requestAnimationFrame(masterLoop);
+
+  // Background at full speed (cheap: just drawImage + 40 arcs)
+  drawParticles();
+
+  // Previews throttled to 20fps
+  if (now - lastPreviewTime < PREVIEW_INTERVAL) return;
+  lastPreviewTime = now;
+  for (const fn of previewFrames) fn();
+}
+
+resize();
+window.addEventListener('resize', resize);
+requestAnimationFrame(masterLoop);
+
+// ── Floating header emoji ─────────────────────────────────
+const FLOAT_EMOJI = ['🎨','🫧','🥁','🃏','✏️','🎆','🍎','🎵'];
+const floaters = document.getElementById('floaters');
+FLOAT_EMOJI.forEach((e, i) => {
+  const span = document.createElement('span');
+  span.className = 'floater';
+  span.textContent = e;
+  span.style.animationDelay = `${i * .3}s`;
+  floaters.appendChild(span);
+});
+
+// ── Game registry ─────────────────────────────────────────
+const GAMES = [
+  { id:'ink-splash', href:'ink-splash.html', emoji:'🎨',
+    title:'インクぱちゃん！',
+    desc:'キーをおしてインクをとばそう！',
+    accent:'#FF0044', featured: true },
+  { id:'bubble',    href:'bubble.html',    emoji:'🫧',
+    title:'シャボンだま',
+    desc:'あわをタップしてぱちんとわらせよう！',
+    accent:'#00CCFF' },
+  { id:'fireworks', href:'fireworks.html', emoji:'🎆',
+    title:'きらきらはなび',
+    desc:'タップしてはなびをうちあげよう！',
+    accent:'#FFD700' },
+  { id:'drum',      href:'drum.html',      emoji:'🥁',
+    title:'たいこどーん！',
+    desc:'パッドをたたいてリズムをきかせよう！',
+    accent:'#FF5500' },
+  { id:'drawing',   href:'drawing.html',   emoji:'✏️',
+    title:'おえかきボード',
+    desc:'じゆうになんでもかいてみよう！',
+    accent:'#FF00AA' },
+  { id:'match',     href:'match.html',     emoji:'🃏',
+    title:'かずあわせ！',
+    desc:'おなじえをさがしてペアをそろえよう！',
+    accent:'#FFD700' },
+  { id:'catch',     href:'catch.html',     emoji:'🍎',
+    title:'くだものキャッチ！',
+    desc:'おちてくるくだものをつかまえよう！',
+    accent:'#88FF00' },
+  { id:'echo',      href:'echo.html',      emoji:'🎵',
+    title:'おとをまねして！',
+    desc:'ひかったボタンのおとをまねしよう！',
+    accent:'#7700FF' },
+];
+
+// ── Build grid cards ──────────────────────────────────────
+const grid = document.getElementById('grid');
+const P = KidGames.PALETTE;
+
+GAMES.forEach((game, idx) => {
+  const link = document.createElement('a');
+  link.href = game.href;
+  link.className = 'card' + (game.featured ? ' featured' : '');
+  link.style.animationDelay = `${idx * .07}s`;
+
+  // Dynamic accent styling
+  link.style.background = `linear-gradient(135deg, ${game.accent}18 0%, #0a0a1c 100%)`;
+  link.style.borderColor = `${game.accent}38`;
+
+  link.addEventListener('mouseenter', () => {
+    link.style.boxShadow = `0 18px 55px ${game.accent}44, 0 0 0 2px ${game.accent}55`;
+    link.style.borderColor = `${game.accent}99`;
+  });
+  link.addEventListener('mouseleave', () => {
+    link.style.boxShadow = '';
+    link.style.borderColor = `${game.accent}38`;
+  });
+
+  // Preview canvas
+  const cv = document.createElement('canvas');
+  cv.width  = game.featured ? 480 : 240;
+  cv.height = 180;
+  cv.style.aspectRatio = game.featured ? '8/3' : '4/3';
+
+  // Text overlay
+  const overlay = document.createElement('div');
+  overlay.className = 'card-overlay';
+  overlay.innerHTML = `
+    <span class="card-emoji">${game.emoji}</span>
+    <span class="card-title">${game.title}</span>
+    <span class="card-desc">${game.desc}</span>
+  `;
+
+  link.appendChild(cv);
+  link.appendChild(overlay);
+  grid.appendChild(link);
+
+  // Launch idle preview
+  startPreview(game.id, cv, game.accent);
+});
+
+// ── Preview animations (registered into previewFrames[]) ──
+// No shadowBlur. No requestAnimationFrame per preview.
+// All previews run via masterLoop at 20fps.
+function startPreview(id, cv, accent) {
+  const c  = cv.getContext('2d');
+  const cW = cv.width, cH = cv.height;
+
+  // Pre-bake per-card static bg (gradient only, once)
+  const cardBg = document.createElement('canvas');
+  cardBg.width = cW; cardBg.height = cH;
+  const bcx = cardBg.getContext('2d');
+  const bg0 = bcx.createRadialGradient(cW/2, cH/2, 0, cW/2, cH/2, cW*.7);
+  bg0.addColorStop(0, '#12122c'); bg0.addColorStop(1, '#080810');
+  bcx.fillStyle = bg0; bcx.fillRect(0, 0, cW, cH);
+
+  function bg() { c.drawImage(cardBg, 0, 0); }
+
+  // ── Ink-splash ──
+  if (id === 'ink-splash') {
+    const splats = [];
+    let t = 0;
+    function spawn() {
+      splats.push({
+        x: 24 + Math.random()*(cW-48), y: 24 + Math.random()*(cH-48),
+        r: 14 + Math.random()*26, color: P[Math.floor(Math.random()*P.length)],
+        life: 0, max: 80 + Math.random()*40,
+      });
+    }
+    spawn(); spawn(); spawn();
+    previewFrames.push(() => {
+      t++;
+      if (t % 12 === 0) spawn(); // fewer spawns at 20fps
+      bg();
+      for (let i = splats.length-1; i >= 0; i--) {
+        const s = splats[i];
+        s.life++;
+        if (s.life >= s.max) { splats.splice(i, 1); continue; }
+        const p = s.life / s.max;
+        const alpha = p < .25 ? p/.25 : 1 - (p-.25)/.75;
+        c.globalAlpha = alpha * .92;
+        c.fillStyle   = s.color;
+        c.beginPath(); c.arc(s.x, s.y, s.r * Math.min(1, p*3.5), 0, Math.PI*2); c.fill();
+        if (p > .1) {
+          for (let j = 0; j < 4; j++) {
+            const ang = (j/4)*Math.PI*2 + s.life*.08;
+            const dd  = s.r * (.9 + p*.4);
+            c.beginPath();
+            c.arc(s.x + Math.cos(ang)*dd, s.y + Math.sin(ang)*dd, s.r*.14, 0, Math.PI*2);
+            c.fill();
+          }
+        }
+      }
+      c.globalAlpha = 1;
+    });
+  }
+
+  // ── Bubble ──
+  else if (id === 'bubble') {
+    const bubbles = [];
+    for (let i = 0; i < 6; i++) bubbles.push({
+      x: 18 + Math.random()*(cW-36), y: cH + Math.random()*cH,
+      r: 9 + Math.random()*20, spd: .9 + Math.random()*1.2,
+      wobble: Math.random()*Math.PI*2,
+    });
+    previewFrames.push(() => {
+      bg();
+      for (const b of bubbles) {
+        b.y -= b.spd; b.wobble += .06;
+        const bx = b.x + Math.sin(b.wobble)*5;
+        if (b.y + b.r < 0) { b.y = cH + b.r; b.x = 18+Math.random()*(cW-36); }
+        // Simple fill (no gradient for perf in preview)
+        c.beginPath(); c.arc(bx, b.y, b.r, 0, Math.PI*2);
+        c.fillStyle = accent+'33'; c.fill();
+        c.strokeStyle = accent+'bb'; c.lineWidth = 1.5; c.stroke();
+        c.beginPath(); c.arc(bx-b.r*.32, b.y-b.r*.32, b.r*.22, 0, Math.PI*2);
+        c.fillStyle = 'rgba(255,255,255,.42)'; c.fill();
+      }
+    });
+  }
+
+  // ── Fireworks ──
+  else if (id === 'fireworks') {
+    const pts = [];
+    let t = 0;
+    function burst(bx, by) {
+      const col = P[Math.floor(Math.random()*P.length)];
+      const n   = 14; // fewer particles in preview
+      for (let i = 0; i < n; i++) {
+        const ang = (i/n)*Math.PI*2;
+        const spd = 1.5 + Math.random()*2;
+        pts.push({ x:bx, y:by, vx:Math.cos(ang)*spd, vy:Math.sin(ang)*spd,
+                   life:0, max:36+Math.random()*14, color:col, r:2.5 });
+      }
+    }
+    burst(cW*.35, cH*.45);
+    previewFrames.push(() => {
+      t++;
+      if (t % 28 === 0) burst(cW*.2+Math.random()*cW*.6, cH*.15+Math.random()*cH*.55);
+      bg();
+      for (let i = pts.length-1; i >= 0; i--) {
+        const p = pts[i];
+        p.life++; p.x += p.vx; p.y += p.vy; p.vy += .08;
+        c.globalAlpha = 1 - p.life/p.max;
+        c.fillStyle   = p.color;
+        c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI*2); c.fill();
+        if (p.life >= p.max) pts.splice(i, 1);
+      }
+      c.globalAlpha = 1;
+    });
+  }
+
+  // ── Drum ──
+  else if (id === 'drum') {
+    const pads = [
+      { x:cW*.27, y:cH*.38, color:P[1], label:'ドン' },
+      { x:cW*.73, y:cH*.38, color:P[2], label:'タン' },
+      { x:cW*.27, y:cH*.73, color:P[0], label:'ズン' },
+      { x:cW*.73, y:cH*.73, color:P[9], label:'パン' },
+    ];
+    let t = 0, active = 0;
+    const ripples = [];
+    previewFrames.push(() => {
+      t++;
+      if (t % 10 === 0) {
+        ripples.push({ x:pads[active].x, y:pads[active].y, r:28, life:0, max:22, color:pads[active].color });
+        active = (active+1) % 4;
+      }
+      bg();
+      for (let i = ripples.length-1; i >= 0; i--) {
+        const rp = ripples[i]; rp.life++; rp.r += 2.5;
+        c.globalAlpha = (1-rp.life/rp.max)*.5;
+        c.beginPath(); c.arc(rp.x, rp.y, rp.r, 0, Math.PI*2);
+        c.strokeStyle = rp.color; c.lineWidth = 2; c.stroke();
+        if (rp.life >= rp.max) ripples.splice(i,1);
+      }
+      c.globalAlpha = 1;
+      for (const [i, p] of pads.entries()) {
+        const isActive = i === active;
+        const sc = isActive ? 1.15 : 1;
+        c.beginPath(); c.arc(p.x, p.y, 27*sc, 0, Math.PI*2);
+        c.fillStyle = isActive ? p.color+'dd' : p.color+'33'; c.fill();
+        c.fillStyle = 'rgba(255,255,255,.7)';
+        c.font = `bold ${cW < 200 ? 9 : 11}px sans-serif`;
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(p.label, p.x, p.y);
+      }
+    });
+  }
+
+  // ── Drawing ──
+  else if (id === 'drawing') {
+    let t = 0;
+    const trail = [];
+    previewFrames.push(() => {
+      t++;
+      trail.push({
+        x: cW/2 + Math.cos(t*.042)*cW*.36 + Math.cos(t*.091)*cW*.14,
+        y: cH/2 + Math.sin(t*.067)*cH*.35 + Math.sin(t*.112)*cH*.12,
+        hue: t * 4,
+      });
+      if (trail.length > 50) trail.shift();
+      bg();
+      for (let i = 1; i < trail.length; i++) {
+        const a = i / trail.length;
+        c.beginPath();
+        c.moveTo(trail[i-1].x, trail[i-1].y);
+        c.lineTo(trail[i].x, trail[i].y);
+        c.strokeStyle = `hsla(${trail[i].hue},100%,65%,${a*.9})`;
+        c.lineWidth = 3.5; c.lineCap = 'round'; c.stroke();
+      }
+      if (trail.length) {
+        const last = trail[trail.length-1];
+        c.beginPath(); c.arc(last.x, last.y, 4.5, 0, Math.PI*2);
+        c.fillStyle = `hsl(${t*4},100%,75%)`; c.fill();
+      }
+    });
+  }
+
+  // ── Match ──
+  else if (id === 'match') {
+    const emojis = ['🐶','🐱','🐰','🦊','🐼','🐨'];
+    const cards = [
+      {x:cW*.18,y:cH*.38,ei:0},{x:cW*.38,y:cH*.38,ei:1},
+      {x:cW*.62,y:cH*.38,ei:2},{x:cW*.82,y:cH*.38,ei:3},
+      {x:cW*.28,y:cH*.72,ei:4},{x:cW*.72,y:cH*.72,ei:5},
+    ];
+    let t = 0;
+    const cw = cW < 200 ? 22 : 28, ch = cH < 150 ? 28 : 36;
+    previewFrames.push(() => {
+      t++;
+      bg();
+      for (const [i, cd] of cards.entries()) {
+        const flip = Math.cos(((t/45 + i*.55) % 1) * Math.PI * 2);
+        const rw = cw * Math.abs(flip);
+        c.fillStyle = flip > 0 ? accent+'99' : '#1e1e44';
+        c.beginPath(); c.roundRect(cd.x-rw/2, cd.y-ch/2, rw, ch, 5); c.fill();
+        if (flip > .35) {
+          c.globalAlpha = (flip-.35)/.65;
+          c.font = `${cW < 200 ? 13 : 16}px serif`;
+          c.textAlign = 'center'; c.textBaseline = 'middle';
+          c.fillStyle = '#fff'; c.fillText(emojis[cd.ei], cd.x, cd.y);
+          c.globalAlpha = 1;
+        }
+      }
+    });
+  }
+
+  // ── Catch ──
+  else if (id === 'catch') {
+    const FRUITS = ['🍎','🍊','🍋','🍇','🍓','🍑'];
+    let fruit = { x:cW/2, y:-20, vy:1.8, emoji:FRUITS[0] };
+    let basketX = cW/2;
+    const bw = cW < 200 ? 42 : 56;
+    previewFrames.push(() => {
+      fruit.y += fruit.vy;
+      basketX += (fruit.x - basketX) * .08;
+      if (fruit.y > cH+20) {
+        fruit = { x:20+Math.random()*(cW-40), y:-20, vy:1.6+Math.random()*.8,
+                  emoji:FRUITS[Math.floor(Math.random()*FRUITS.length)] };
+      }
+      bg();
+      c.fillStyle = accent+'cc';
+      c.beginPath(); c.roundRect(basketX-bw/2, cH-22, bw, 14, 7); c.fill();
+      c.font = `${cW < 200 ? 18 : 22}px serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(fruit.emoji, fruit.x, fruit.y);
+    });
+  }
+
+  // ── Echo ──
+  else if (id === 'echo') {
+    const btns = [
+      {x:cW*.28,y:cH*.35,color:P[8],note:'ド'},
+      {x:cW*.72,y:cH*.35,color:P[9],note:'ミ'},
+      {x:cW*.28,y:cH*.72,color:P[6],note:'ソ'},
+      {x:cW*.72,y:cH*.72,color:P[5],note:'ラ'},
+    ];
+    const seq = [0,1,2,3,1,0,2,3,0];
+    let step = 0, t = 0;
+    previewFrames.push(() => {
+      t++;
+      if (t % 13 === 0) step = (step+1) % seq.length;
+      const active = seq[step];
+      bg();
+      for (const [i, b] of btns.entries()) {
+        const isOn = i === active;
+        c.beginPath(); c.arc(b.x, b.y, 26, 0, Math.PI*2);
+        c.fillStyle = isOn ? b.color+'cc' : b.color+'2a'; c.fill();
+        c.fillStyle = isOn ? '#fff' : 'rgba(255,255,255,.35)';
+        c.font = `bold ${cW < 200 ? 10 : 12}px sans-serif`;
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(b.note, b.x, b.y);
+      }
+    });
+  }
+}
+</script>
+</body>
+</html>

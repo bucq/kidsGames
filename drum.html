@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>たいこどーん！</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #080810;
+      --text: #ffffff;
+      --text-muted: rgba(255,255,255,.55);
+      --pill-ghost: rgba(255,255,255,.08);
+      --pill-border: rgba(255,255,255,.13);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      user-select: none;
+    }
+
+    #star-canvas {
+      position: fixed; top: 0; left: 0;
+      width: 100%; height: 100%; z-index: 0;
+    }
+
+    #ui {
+      position: fixed; inset: 0; z-index: 1;
+      display: flex; flex-direction: column;
+    }
+
+    #top-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 28px; flex-shrink: 0;
+    }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.3rem, 3.5vw, 2.1rem);
+      color: var(--text);
+      text-shadow: 0 0 28px rgba(255,85,0,.5), 3px 3px 0 rgba(180,60,0,.5);
+      letter-spacing: .03em;
+    }
+
+    #hit-display {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1rem, 2.2vw, 1.3rem);
+      color: rgba(255,255,255,.6);
+      min-width: 6ch; text-align: right;
+    }
+
+    /* Drum grid */
+    #drum-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 14px;
+      padding: 8px 20px 8px;
+    }
+
+    .pad-wrap {
+      position: relative;
+      border-radius: 24px;
+      overflow: hidden;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    .pad-inner {
+      position: absolute; inset: 0;
+      border-radius: inherit;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 6px;
+      transition: transform .06s ease, filter .06s ease;
+    }
+
+    .pad-wrap.hit .pad-inner {
+      transform: scale(.91);
+      filter: brightness(1.6);
+    }
+
+    .pad-bg {
+      position: absolute; inset: 0;
+      border-radius: inherit;
+      transition: opacity .12s;
+    }
+
+    .pad-emoji { font-size: clamp(2.4rem, 7vw, 4.5rem); line-height: 1; pointer-events: none; }
+
+    .pad-label {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.2rem, 3.5vw, 2.2rem);
+      color: white;
+      text-shadow: 0 2px 8px rgba(0,0,0,.6);
+      pointer-events: none;
+    }
+
+    .pad-key-hint {
+      font-size: clamp(.65rem, 1.4vw, .82rem);
+      color: rgba(255,255,255,.45);
+      font-weight: 700;
+      letter-spacing: .06em;
+      pointer-events: none;
+    }
+
+    /* Ripple canvas per pad */
+    .pad-ripple {
+      position: absolute; inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+    #bottom-bar {
+      display: flex; align-items: center; justify-content: center;
+      gap: 12px; padding: 12px 28px 20px; flex-shrink: 0;
+    }
+
+    .pill {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.9rem, 2vw, 1.1rem);
+      padding: 11px 22px; border-radius: 100px;
+      border: none; cursor: pointer;
+      transition: transform .15s, box-shadow .15s;
+      white-space: nowrap;
+    }
+
+    .pill:hover  { transform: scale(1.06); }
+    .pill:active { transform: scale(.93); }
+
+    #back-btn {
+      background: rgba(255,255,255,.08); color: rgba(255,255,255,.7);
+      border: 1px solid var(--pill-border); backdrop-filter: blur(10px);
+    }
+
+    #back-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+  </style>
+</head>
+<body>
+
+<canvas id="star-canvas"></canvas>
+
+<div id="ui">
+  <div id="top-bar">
+    <div class="game-title">🥁 たいこどーん！</div>
+    <div id="hit-display">🎵 0</div>
+  </div>
+
+  <div id="drum-grid">
+    <!-- Pads injected by JS -->
+  </div>
+
+  <div id="bottom-bar">
+    <button class="pill" id="back-btn">🏠 ホームへ</button>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script>
+'use strict';
+const { drawStarBg, initAudio, playDrum } = KidGames;
+
+// ── Background ────────────────────────────────────────────
+const starCanvas = document.getElementById('star-canvas');
+const starCtx    = starCanvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = starCanvas.width  = window.innerWidth;
+  H = starCanvas.height = window.innerHeight;
+  drawStarBg(starCtx, W, H);
+}
+
+// ── Pad definitions ───────────────────────────────────────
+const PADS = [
+  { id:'kick',  label:'ドン',  emoji:'🥁', keys:['a','s','d','f','g','z','x','c','v'],
+    colors:['#FF4400','#FF7700'], drum:'kick' },
+  { id:'snare', label:'タン',  emoji:'🪘', keys:['h','j','k','l',';'],
+    colors:['#0077FF','#00CCFF'], drum:'snare' },
+  { id:'tom',   label:'ズン',  emoji:'🎺', keys:['q','w','e','r','t'],
+    colors:['#AA00FF','#FF00AA'], drum:'tom' },
+  { id:'hihat', label:'シャン',emoji:'🎷', keys:['y','u','i','o','p','1','2','3','4','5','6','7','8','9','0'],
+    colors:['#00CC66','#88FF00'], drum:'hihat' },
+];
+
+// Key → drum mapping
+const KEY_MAP = {};
+for (const pad of PADS) for (const k of pad.keys) KEY_MAP[k] = pad.id;
+// Arrow keys → pads
+KEY_MAP['ArrowLeft']  = 'kick';
+KEY_MAP['ArrowRight'] = 'snare';
+KEY_MAP['ArrowUp']    = 'hihat';
+KEY_MAP['ArrowDown']  = 'tom';
+KEY_MAP[' ']          = 'kick';
+KEY_MAP['Enter']      = 'snare';
+
+// ── Build DOM ─────────────────────────────────────────────
+const drumGrid  = document.getElementById('drum-grid');
+const hitDisplay = document.getElementById('hit-display');
+let hitCount = 0;
+
+const padElements = {};
+
+PADS.forEach(pad => {
+  const wrap = document.createElement('div');
+  wrap.className = 'pad-wrap';
+  wrap.id = `pad-${pad.id}`;
+
+  // Gradient background
+  const bg = document.createElement('div');
+  bg.className = 'pad-bg';
+  bg.style.background = `radial-gradient(ellipse at 30% 30%, ${pad.colors[0]}cc, ${pad.colors[1]}55)`;
+
+  // Ripple canvas
+  const ripCanvas = document.createElement('canvas');
+  ripCanvas.className = 'pad-ripple';
+
+  const inner = document.createElement('div');
+  inner.className = 'pad-inner';
+  inner.innerHTML = `
+    <div class="pad-emoji">${pad.emoji}</div>
+    <div class="pad-label">${pad.label}</div>
+    <div class="pad-key-hint">[${pad.keys.slice(0,3).join(' ')} ...]</div>
+  `;
+
+  wrap.appendChild(bg);
+  wrap.appendChild(ripCanvas);
+  wrap.appendChild(inner);
+  drumGrid.appendChild(wrap);
+
+  padElements[pad.id] = { wrap, ripCanvas, inner, ripples: [], pad };
+});
+
+// ── Ripple animation ──────────────────────────────────────
+function animatePad(id) {
+  const { ripCanvas, ripples } = padElements[id];
+  const rect = ripCanvas.getBoundingClientRect();
+  const rW = rect.width, rH = rect.height;
+  ripCanvas.width  = rW;
+  ripCanvas.height = rH;
+  const rc = ripCanvas.getContext('2d');
+  const col = padElements[id].pad.colors[0];
+
+  ripples.push({ r: 0, max: Math.max(rW, rH) * .8, alpha: .7 });
+
+  function frame() {
+    rc.clearRect(0, 0, rW, rH);
+    let alive = false;
+    for (let i = ripples.length-1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += rp.max / 22;
+      rp.alpha -= .035;
+      if (rp.alpha <= 0) { ripples.splice(i,1); continue; }
+      alive = true;
+      rc.globalAlpha = rp.alpha;
+      rc.beginPath(); rc.arc(rW/2, rH/2, rp.r, 0, Math.PI*2);
+      rc.strokeStyle = col; rc.lineWidth = 3; rc.stroke();
+    }
+    rc.globalAlpha = 1;
+    if (alive) requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+// ── Hit a pad ─────────────────────────────────────────────
+function hitPad(id) {
+  initAudio();
+  const el = padElements[id];
+  if (!el) return;
+
+  playDrum(el.pad.drum);
+  hitCount++;
+  hitDisplay.textContent = `🎵 ${hitCount}`;
+
+  // Visual flash
+  el.wrap.classList.add('hit');
+  setTimeout(() => el.wrap.classList.remove('hit'), 90);
+
+  animatePad(id);
+}
+
+// ── Touch input ───────────────────────────────────────────
+Object.entries(padElements).forEach(([id, { wrap }]) => {
+  wrap.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    hitPad(id);
+  });
+});
+
+// ── Keyboard input ────────────────────────────────────────
+const pressedKeys = new Set();
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['F5','F11','F12'].includes(e.key)) return;
+  e.preventDefault();
+  const key = e.key.toLowerCase();
+  if (pressedKeys.has(key)) return; // no repeat
+  pressedKeys.add(key);
+  const padId = KEY_MAP[key] || KEY_MAP[e.key];
+  if (padId) hitPad(padId);
+});
+
+document.addEventListener('keyup', e => {
+  pressedKeys.delete(e.key.toLowerCase());
+  pressedKeys.delete(e.key);
+});
+
+// ── Back ──────────────────────────────────────────────────
+document.getElementById('back-btn').addEventListener('click', () => {
+  location.href = 'index.html';
+});
+
+// ── Init ──────────────────────────────────────────────────
+resize();
+window.addEventListener('resize', resize);
+</script>
+</body>
+</html>

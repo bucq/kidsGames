@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>おえかきボード</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: #1a1a2e;
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      user-select: none;
+    }
+
+    /* Drawing canvas fills screen */
+    #draw-canvas {
+      position: fixed; top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: 0;
+      background: #fdfcf8;
+      cursor: none;
+    }
+
+    /* Cursor canvas overlay */
+    #cursor-canvas {
+      position: fixed; top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* Top bar */
+    #top-bar {
+      position: fixed; top: 0; left: 0; right: 0;
+      z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 20px;
+      background: rgba(10,10,24,.88);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(255,255,255,.10);
+    }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.1rem, 3vw, 1.6rem);
+      color: #fff;
+      text-shadow: 0 0 20px rgba(255,0,170,.4), 2px 2px 0 rgba(180,0,100,.4);
+      letter-spacing: .03em;
+    }
+
+    /* Bottom toolbar */
+    #toolbar {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      z-index: 10;
+      display: flex; align-items: center; justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 16px 14px;
+      background: rgba(10,10,24,.88);
+      backdrop-filter: blur(16px);
+      border-top: 1px solid rgba(255,255,255,.10);
+    }
+
+    /* Color swatches */
+    .swatch {
+      width: 30px; height: 30px; border-radius: 50%;
+      cursor: pointer;
+      border: 2.5px solid rgba(255,255,255,.2);
+      transition: transform .15s, box-shadow .15s, border-color .15s;
+      flex-shrink: 0;
+    }
+
+    .swatch:hover { transform: scale(1.22); }
+    .swatch.active {
+      border-color: #fff;
+      box-shadow: 0 0 12px currentColor;
+      transform: scale(1.28);
+    }
+
+    /* Brush size buttons */
+    .brush-btn {
+      background: rgba(255,255,255,.12);
+      border: 1.5px solid rgba(255,255,255,.18);
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: transform .15s, background .15s;
+    }
+
+    .brush-btn:hover { background: rgba(255,255,255,.22); transform: scale(1.12); }
+
+    .brush-btn.active {
+      background: rgba(255,255,255,.3);
+      border-color: rgba(255,255,255,.7);
+    }
+
+    .brush-dot {
+      border-radius: 50%;
+      background: white;
+      pointer-events: none;
+    }
+
+    /* Eraser */
+    #eraser-btn {
+      font-family: 'Fredoka One', cursive;
+      font-size: .85rem; padding: 7px 14px;
+      border-radius: 100px; border: 1.5px solid rgba(255,255,255,.18);
+      background: rgba(255,255,255,.10); color: rgba(255,255,255,.7);
+      cursor: pointer; transition: transform .15s, background .15s;
+    }
+
+    #eraser-btn:hover { background: rgba(255,255,255,.2); color: #fff; }
+    #eraser-btn.active { background: rgba(255,200,50,.3); border-color: #FFD700; color: #FFD700; }
+
+    /* Tool divider */
+    .divider {
+      width: 1px; height: 24px;
+      background: rgba(255,255,255,.15);
+      flex-shrink: 0;
+    }
+
+    /* Action buttons */
+    .action-btn {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.82rem, 1.8vw, 1rem);
+      padding: 9px 18px; border-radius: 100px;
+      border: none; cursor: pointer;
+      transition: transform .15s;
+      white-space: nowrap;
+    }
+
+    .action-btn:hover  { transform: scale(1.06); }
+    .action-btn:active { transform: scale(.93); }
+
+    #back-btn {
+      background: rgba(255,255,255,.08); color: rgba(255,255,255,.65);
+      border: 1px solid rgba(255,255,255,.13);
+    }
+
+    #back-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+
+    #clear-btn {
+      background: rgba(255,70,70,.85); color: white;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="draw-canvas"></canvas>
+<canvas id="cursor-canvas"></canvas>
+
+<div id="top-bar">
+  <div class="game-title">✏️ おえかきボード</div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <button class="action-btn" id="back-btn">🏠 ホームへ</button>
+  </div>
+</div>
+
+<div id="toolbar">
+  <!-- swatches, brushes, eraser, clear — injected by JS -->
+</div>
+
+<script src="shared.js"></script>
+<script>
+'use strict';
+const { PALETTE, initAudio } = KidGames;
+
+// ── Canvas setup ──────────────────────────────────────────
+const drawCanvas   = document.getElementById('draw-canvas');
+const cursorCanvas = document.getElementById('cursor-canvas');
+const dc  = drawCanvas.getContext('2d');
+const cc  = cursorCanvas.getContext('2d');
+let W, H;
+
+const TOP_BAR_H    = 52;
+const TOOLBAR_H    = 62;
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  // Preserve drawing
+  const imgData = dc.getImageData(0, 0, drawCanvas.width, drawCanvas.height);
+  drawCanvas.width   = W;
+  drawCanvas.height  = H;
+  cursorCanvas.width = W;
+  cursorCanvas.height = H;
+  // Restore white background
+  dc.fillStyle = '#fdfcf8';
+  dc.fillRect(0, 0, W, H);
+  dc.putImageData(imgData, 0, 0);
+}
+
+// ── Drawing state ─────────────────────────────────────────
+const COLORS = [
+  '#FF0044','#FF5500','#FF9900','#FFD700',
+  '#88CC00','#00BB66','#00AAFF','#0044FF',
+  '#7700FF','#FF00AA','#333333','#ffffff',
+];
+
+const BRUSH_SIZES = [4, 10, 22];
+
+let currentColor = COLORS[0];
+let brushSize    = BRUSH_SIZES[1];
+let isEraser     = false;
+let isDrawing    = false;
+let lastX = 0, lastY = 0;
+let mouseX = 0, mouseY = 0;
+
+// ── Build toolbar ─────────────────────────────────────────
+const toolbar = document.getElementById('toolbar');
+const swatchEls = [];
+const brushBtns = [];
+
+// Swatches
+COLORS.forEach((col, i) => {
+  const sw = document.createElement('div');
+  sw.className = 'swatch' + (i === 0 ? ' active' : '');
+  sw.style.background = col;
+  sw.addEventListener('pointerdown', () => {
+    setColor(col, sw);
+  });
+  toolbar.appendChild(sw);
+  swatchEls.push(sw);
+});
+
+toolbar.appendChild(Object.assign(document.createElement('div'), { className:'divider' }));
+
+// Brush sizes
+BRUSH_SIZES.forEach((size, i) => {
+  const btn = document.createElement('div');
+  btn.className = 'brush-btn' + (i === 1 ? ' active' : '');
+  const dotSize = size * .9;
+  btn.style.width  = `${Math.max(30, size + 18)}px`;
+  btn.style.height = `${Math.max(30, size + 18)}px`;
+  const dot = document.createElement('div');
+  dot.className = 'brush-dot';
+  dot.style.width = dot.style.height = `${dotSize}px`;
+  btn.appendChild(dot);
+  btn.addEventListener('pointerdown', () => setBrush(size, btn));
+  toolbar.appendChild(btn);
+  brushBtns.push(btn);
+});
+
+toolbar.appendChild(Object.assign(document.createElement('div'), { className:'divider' }));
+
+// Eraser
+const eraserBtn = document.createElement('button');
+eraserBtn.id = 'eraser-btn';
+eraserBtn.textContent = '🧹 けしゴム';
+eraserBtn.addEventListener('pointerdown', toggleEraser);
+toolbar.appendChild(eraserBtn);
+
+toolbar.appendChild(Object.assign(document.createElement('div'), { className:'divider' }));
+
+// Clear
+const clearBtn = document.createElement('button');
+clearBtn.className = 'action-btn';
+clearBtn.id        = 'clear-btn';
+clearBtn.textContent = '🗑️ クリア';
+clearBtn.addEventListener('click', () => {
+  dc.fillStyle = '#fdfcf8';
+  dc.fillRect(0, 0, W, H);
+});
+toolbar.appendChild(clearBtn);
+
+function setColor(col, el) {
+  currentColor = col;
+  isEraser     = false;
+  eraserBtn.classList.remove('active');
+  swatchEls.forEach(s => s.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function setBrush(size, el) {
+  brushSize = size;
+  brushBtns.forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function toggleEraser() {
+  isEraser = !isEraser;
+  eraserBtn.classList.toggle('active', isEraser);
+  if (isEraser) swatchEls.forEach(s => s.classList.remove('active'));
+}
+
+// ── Drawing operations ────────────────────────────────────
+function getDrawColor() {
+  return isEraser ? '#fdfcf8' : currentColor;
+}
+
+function getDrawSize() {
+  return isEraser ? brushSize * 2.5 : brushSize;
+}
+
+function startDraw(x, y) {
+  isDrawing = true;
+  lastX = x; lastY = y;
+  dc.beginPath();
+  dc.arc(x, y, getDrawSize() / 2, 0, Math.PI * 2);
+  dc.fillStyle = getDrawColor();
+  dc.fill();
+}
+
+function continueDraw(x, y) {
+  if (!isDrawing) return;
+  dc.beginPath();
+  dc.moveTo(lastX, lastY);
+  dc.lineTo(x, y);
+  dc.strokeStyle = getDrawColor();
+  dc.lineWidth   = getDrawSize();
+  dc.lineCap     = 'round';
+  dc.lineJoin    = 'round';
+  dc.stroke();
+  lastX = x; lastY = y;
+}
+
+function stopDraw() { isDrawing = false; }
+
+// Draw cursor
+function drawCursor(x, y) {
+  cc.clearRect(0, 0, W, H);
+  const r    = getDrawSize() / 2;
+  const col  = isEraser ? '#FFD70099' : currentColor;
+  cc.beginPath(); cc.arc(x, y, r, 0, Math.PI * 2);
+  cc.fillStyle = col + '44'; cc.fill();
+  cc.beginPath(); cc.arc(x, y, r, 0, Math.PI * 2);
+  cc.strokeStyle = col; cc.lineWidth = 1.5; cc.stroke();
+}
+
+// ── Mouse input ───────────────────────────────────────────
+drawCanvas.addEventListener('mousedown', e => {
+  if (e.clientY < TOP_BAR_H || e.clientY > H - TOOLBAR_H) return;
+  startDraw(e.clientX, e.clientY);
+});
+
+window.addEventListener('mousemove', e => {
+  mouseX = e.clientX; mouseY = e.clientY;
+  drawCursor(mouseX, mouseY);
+  continueDraw(e.clientX, e.clientY);
+});
+
+window.addEventListener('mouseup', stopDraw);
+
+// ── Touch input ───────────────────────────────────────────
+drawCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  if (t.clientY < TOP_BAR_H || t.clientY > H - TOOLBAR_H) return;
+  initAudio();
+  startDraw(t.clientX, t.clientY);
+}, { passive: false });
+
+drawCanvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) continueDraw(t.clientX, t.clientY);
+}, { passive: false });
+
+drawCanvas.addEventListener('touchend', stopDraw);
+
+// ── Keyboard shortcuts ────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'e' || e.key === 'E') toggleEraser();
+  if (e.key === 'c' || e.key === 'C') { dc.fillStyle='#fdfcf8'; dc.fillRect(0,0,W,H); }
+});
+
+document.getElementById('back-btn').addEventListener('click', () => {
+  location.href = 'index.html';
+});
+
+// ── Init ──────────────────────────────────────────────────
+resize();
+window.addEventListener('resize', resize);
+
+// Initial white canvas
+dc.fillStyle = '#fdfcf8';
+dc.fillRect(0, 0, W, H);
+</script>
+</body>
+</html>

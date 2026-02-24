@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>インクぱちゃん！</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #080810;
+      --text: #ffffff;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      user-select: none;
+      cursor: crosshair;
+    }
+
+    canvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+    }
+
+    #star-canvas { z-index: 0; }
+    #bg-canvas   { z-index: 1; }
+    #main-canvas { z-index: 2; }
+
+    /* ── UI overlay ── */
+    #ui {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* top bar */
+    #top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 28px;
+    }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.3rem, 3.5vw, 2.1rem);
+      color: var(--text);
+      text-shadow: 0 0 24px rgba(255,200,80,.5), 3px 3px 0 rgba(255,80,0,.5);
+      letter-spacing: .03em;
+    }
+
+    #color-dot {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      border: 3px solid rgba(255,255,255,.25);
+      transition: background .25s, box-shadow .25s, transform .15s;
+      flex-shrink: 0;
+    }
+
+    /* center instructions */
+    #instructions {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      transition: opacity .6s ease;
+    }
+
+    #instructions.fade-out { opacity: 0; pointer-events: none; }
+
+    .key-icon {
+      font-size: clamp(64px, 14vw, 110px);
+      animation: float 2s ease-in-out infinite;
+      filter: drop-shadow(0 0 24px rgba(255,210,80,.4));
+      line-height: 1;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0)   rotate(-3deg); }
+      50%       { transform: translateY(-14px) rotate(3deg); }
+    }
+
+    .press-text {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.6rem, 5vw, 3rem);
+      color: var(--text);
+      text-align: center;
+      text-shadow: 0 0 40px rgba(255,210,80,.5);
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+
+    .press-sub {
+      font-size: clamp(.85rem, 1.8vw, 1.15rem);
+      color: rgba(255,255,255,.55);
+      font-weight: 700;
+      letter-spacing: .05em;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: .65; }
+    }
+
+    /* bottom bar */
+    #bottom-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 18px 28px;
+      pointer-events: all;
+    }
+
+    .pill {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.9rem, 2vw, 1.1rem);
+      padding: 11px 22px;
+      border-radius: 100px;
+      border: none;
+      cursor: pointer;
+      transition: transform .15s, box-shadow .15s;
+      white-space: nowrap;
+    }
+
+    .pill:hover  { transform: scale(1.06); }
+    .pill:active { transform: scale(.93);  }
+
+    #counter-pill {
+      background: rgba(255,255,255,.08);
+      color: var(--text);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,.13);
+      cursor: default;
+      pointer-events: none;
+    }
+
+    #back-btn {
+      background: rgba(255,255,255,.08);
+      color: rgba(255,255,255,.7);
+      border: 1px solid rgba(255,255,255,.15);
+      backdrop-filter: blur(10px);
+    }
+
+    #back-btn:hover {
+      background: rgba(255,255,255,.14);
+      color: #fff;
+    }
+
+    #clear-btn {
+      background: rgba(255,70,70,.85);
+      color: white;
+      box-shadow: 0 4px 22px rgba(255,70,70,.45);
+      backdrop-filter: blur(10px);
+    }
+
+    #clear-btn:hover {
+      background: rgb(255,70,70);
+      box-shadow: 0 6px 30px rgba(255,70,70,.65);
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="star-canvas"></canvas>
+<canvas id="bg-canvas"></canvas>
+<canvas id="main-canvas"></canvas>
+
+<div id="ui">
+  <div id="top-bar">
+    <div class="game-title">🎨 インクぱちゃん！</div>
+    <div id="color-dot"></div>
+  </div>
+
+  <div id="instructions">
+    <div class="key-icon">⌨️</div>
+    <div class="press-text">なんでもキーをおしてね！</div>
+    <div class="press-sub">Press any key · Click anywhere</div>
+  </div>
+
+  <div id="bottom-bar">
+    <button class="pill" id="back-btn" onclick="location.href='index.html'">🏠 ホームへ</button>
+    <div class="pill" id="counter-pill">💧 0 ぱちゃん</div>
+    <button class="pill" id="clear-btn">🗑️ クリア</button>
+  </div>
+</div>
+
+<script>
+// ─── Canvas setup ────────────────────────────────────────────
+const starCanvas = document.getElementById('star-canvas');
+const bgCanvas   = document.getElementById('bg-canvas');
+const mainCanvas = document.getElementById('main-canvas');
+const starCtx    = starCanvas.getContext('2d');
+const bgCtx      = bgCanvas.getContext('2d');
+const ctx        = mainCanvas.getContext('2d');
+
+let W, H;
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  [starCanvas, bgCanvas, mainCanvas].forEach(c => {
+    c.width  = W;
+    c.height = H;
+  });
+  drawStarBg();
+}
+
+// ─── Star / dot background ───────────────────────────────────
+function drawStarBg() {
+  // Base gradient
+  const grad = starCtx.createRadialGradient(W*.5, H*.5, 0, W*.5, H*.5, Math.max(W,H)*.7);
+  grad.addColorStop(0, '#10102a');
+  grad.addColorStop(1, '#080810');
+  starCtx.fillStyle = grad;
+  starCtx.fillRect(0, 0, W, H);
+
+  // Dot grid
+  starCtx.fillStyle = 'rgba(255,255,255,.07)';
+  const gs = 45;
+  for (let x = gs; x < W; x += gs)
+    for (let y = gs; y < H; y += gs) {
+      starCtx.beginPath();
+      starCtx.arc(x, y, .9, 0, Math.PI*2);
+      starCtx.fill();
+    }
+
+  // Sparkle stars
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    const r = Math.random() * 1.5 + .4;
+    starCtx.globalAlpha = .25 + Math.random() * .65;
+    starCtx.fillStyle = '#ffffff';
+    starCtx.beginPath();
+    starCtx.arc(x, y, r, 0, Math.PI*2);
+    starCtx.fill();
+  }
+  starCtx.globalAlpha = 1;
+}
+
+// ─── Palette ─────────────────────────────────────────────────
+const PALETTE = [
+  '#FF0044','#FF5500','#FF9900','#FFD700',
+  '#88FF00','#00FF88','#00CCFF','#0066FF',
+  '#7700FF','#CC00FF','#FF00AA','#FF4488',
+];
+
+let colorIdx = 0;
+const colorDot = document.getElementById('color-dot');
+
+function nextColor() {
+  const c = PALETTE[colorIdx % PALETTE.length];
+  colorIdx++;
+  const preview = PALETTE[colorIdx % PALETTE.length];
+  colorDot.style.background  = preview;
+  colorDot.style.boxShadow   = `0 0 16px ${preview}99`;
+  colorDot.style.transform   = 'scale(1.35)';
+  setTimeout(() => { colorDot.style.transform = ''; }, 160);
+  return c;
+}
+// Init color dot
+colorDot.style.background = PALETTE[1];
+colorDot.style.boxShadow  = `0 0 16px ${PALETTE[1]}99`;
+
+// ─── Easing ──────────────────────────────────────────────────
+function easeOut(t, p = 3) {
+  t = Math.min(1, Math.max(0, t));
+  return 1 - Math.pow(1 - t, p);
+}
+function easeOutBounce(t) {
+  t = Math.min(1, Math.max(0, t));
+  const n1 = 7.5625, d1 = 2.75;
+  if (t < 1/d1)       return n1*t*t;
+  if (t < 2/d1)  { t -= 1.5/d1;   return n1*t*t + .75; }
+  if (t < 2.5/d1){ t -= 2.25/d1;  return n1*t*t + .9375; }
+  t -= 2.625/d1; return n1*t*t + .984375;
+}
+
+// ─── InkSplat class ──────────────────────────────────────────
+class InkSplat {
+  constructor(x, y, color, keyChar) {
+    this.x       = x;
+    this.y       = y;
+    this.color   = color;
+    this.keyChar = keyChar;
+    this.progress = 0;
+    this.done    = false;
+    this.speed   = .032 + Math.random() * .016;
+
+    const baseR   = 28 + Math.random() * 58;
+    this.baseR    = baseR;
+
+    // Main blob
+    this.mainPts  = this._blob(baseR, 14);
+
+    // Secondary blobs (medium distance)
+    this.blobs = [];
+    const bc = 5 + Math.floor(Math.random() * 7);
+    for (let i = 0; i < bc; i++) {
+      const ang  = Math.random() * Math.PI * 2;
+      const dist = baseR * (.7 + Math.random() * 1.4);
+      const r    = baseR * (.16 + Math.random() * .36);
+      this.blobs.push({
+        dx: Math.cos(ang) * dist,
+        dy: Math.sin(ang) * dist,
+        pts: this._blob(r, 8),
+        delay: .1 + Math.random() * .25,
+      });
+    }
+
+    // Long flying drops
+    this.longDrops = [];
+    const ldc = 5 + Math.floor(Math.random() * 7);
+    for (let i = 0; i < ldc; i++) {
+      const ang  = Math.random() * Math.PI * 2;
+      const dist = baseR * (2.5 + Math.random() * 4);
+      const r    = 3 + Math.random() * 8;
+      this.longDrops.push({
+        dx: Math.cos(ang) * dist,
+        dy: Math.sin(ang) * dist,
+        r,
+        delay: .22 + Math.random() * .38,
+      });
+    }
+
+    // Micro specks
+    this.specks = [];
+    const sc = 10 + Math.floor(Math.random() * 16);
+    for (let i = 0; i < sc; i++) {
+      const ang  = Math.random() * Math.PI * 2;
+      const dist = baseR * (1 + Math.random() * 5.5);
+      this.specks.push({
+        dx: Math.cos(ang) * dist,
+        dy: Math.sin(ang) * dist,
+        r: .8 + Math.random() * 2.8,
+        delay: .3 + Math.random() * .5,
+      });
+    }
+  }
+
+  _blob(r, n) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + (Math.random()-.5) * (Math.PI*2/n) * .4;
+      const jit = .6 + Math.random() * .8;
+      pts.push({ x: Math.cos(ang)*r*jit, y: Math.sin(ang)*r*jit });
+    }
+    return pts;
+  }
+
+  _drawBlob(c, cx, cy, pts, scale) {
+    if (scale < .01) return;
+    const n = pts.length;
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const p  = pts[i];
+      const np = pts[(i+1) % n];
+      const mx = cx + (p.x + np.x) * .5 * scale;
+      const my = cy + (p.y + np.y) * .5 * scale;
+      if (i === 0) c.moveTo(cx + p.x * scale, cy + p.y * scale);
+      c.quadraticCurveTo(cx + p.x * scale, cy + p.y * scale, mx, my);
+    }
+    c.closePath();
+    c.fill();
+  }
+
+  update() {
+    this.progress = Math.min(1, this.progress + this.speed);
+    if (this.progress >= 1) this.done = true;
+  }
+
+  draw(c) {
+    c.save();
+    c.fillStyle   = this.color;
+    c.shadowColor = this.color;
+    c.shadowBlur  = 10;
+
+    // Main blob
+    const mp = easeOut(this.progress / .28, 4);
+    this._drawBlob(c, this.x, this.y, this.mainPts, mp);
+
+    // Secondary blobs
+    for (const b of this.blobs) {
+      const t  = (this.progress - b.delay) / .45;
+      const et = easeOut(t, 3);
+      if (et <= 0) continue;
+      this._drawBlob(c, this.x + b.dx * et, this.y + b.dy * et, b.pts, et);
+    }
+
+    c.shadowBlur = 5;
+
+    // Long drops
+    for (const d of this.longDrops) {
+      const t  = (this.progress - d.delay) / .52;
+      if (t <= 0) continue;
+      const et = easeOut(t, 3);
+      const sr = d.r * Math.min(1, t * 5);
+      if (sr <= 0) continue;
+      c.beginPath();
+      c.arc(this.x + d.dx * et, this.y + d.dy * et, sr, 0, Math.PI*2);
+      c.fill();
+    }
+
+    c.shadowBlur = 0;
+
+    // Micro specks
+    for (const s of this.specks) {
+      const t  = (this.progress - s.delay) / .4;
+      if (t <= 0) continue;
+      const et = easeOut(t, 2);
+      const sr = s.r * Math.min(1, t * 6);
+      if (sr <= 0) continue;
+      c.beginPath();
+      c.arc(this.x + s.dx * et, this.y + s.dy * et, sr, 0, Math.PI*2);
+      c.fill();
+    }
+
+    // Key character — fades in then out
+    if (this.keyChar) {
+      const cp = Math.min(1, this.progress * 2);
+      const alpha = cp < .5 ? cp / .5 : 1 - (cp - .5) / .5;
+      if (alpha > .01) {
+        c.globalAlpha    = alpha * .88;
+        c.fillStyle      = 'rgba(255,255,255,1)';
+        c.shadowColor    = 'rgba(0,0,0,.5)';
+        c.shadowBlur     = 4;
+        const fontSize   = Math.max(16, this.baseR * .9);
+        c.font           = `bold ${fontSize}px 'Fredoka One', cursive`;
+        c.textAlign      = 'center';
+        c.textBaseline   = 'middle';
+        const sc = easeOutBounce(Math.min(1, this.progress / .28));
+        c.save();
+        c.translate(this.x, this.y);
+        c.scale(sc, sc);
+        c.fillText(this.keyChar, 0, 0);
+        c.restore();
+        c.globalAlpha = 1;
+        c.shadowBlur  = 0;
+      }
+    }
+
+    c.restore();
+  }
+}
+
+// ─── Audio (synthetic plop) ───────────────────────────────────
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function playPlop() {
+  if (!audioCtx) return;
+  try {
+    const osc    = audioCtx.createOscillator();
+    const gain   = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+    filter.type  = 'lowpass';
+    filter.frequency.value = 700;
+    osc.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+
+    const base = 120 + Math.random() * 120;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(base * 1.6, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(base * .45, audioCtx.currentTime + .22);
+    gain.gain.setValueAtTime(.28, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + .28);
+    osc.start(); osc.stop(audioCtx.currentTime + .28);
+  } catch(_) {}
+}
+
+// ─── Game state ──────────────────────────────────────────────
+let activeSplatters = [];
+let splatCount      = 0;
+let firstPress      = true;
+let lastSplatTime   = 0;
+const HOLD_INTERVAL = 400; // ms — 長押し時の最小インターバル
+const instructions  = document.getElementById('instructions');
+const counterPill   = document.getElementById('counter-pill');
+
+const SPECIAL_KEYS = {
+  ' ': '␣', Enter:'↩', Backspace:'⌫',
+  ArrowUp:'↑', ArrowDown:'↓', ArrowLeft:'←', ArrowRight:'→',
+  Shift:'⇧', CapsLock:'⇪', Escape:'⎋', Tab:'⇥',
+  Delete:'⌦', Home:'⇱', End:'⇲', PageUp:'⇞', PageDown:'⇟',
+};
+
+function createSplat(x, y, keyChar) {
+  initAudio();
+
+  if (firstPress) {
+    firstPress = false;
+    instructions.classList.add('fade-out');
+    setTimeout(() => { instructions.style.display = 'none'; }, 700);
+  }
+
+  x = Math.max(70, Math.min(W - 70, x));
+  y = Math.max(70, Math.min(H - 70, y));
+
+  const color = nextColor();
+  activeSplatters.push(new InkSplat(x, y, color, keyChar));
+  splatCount++;
+  counterPill.textContent = `💧 ${splatCount} ぱちゃん`;
+  playPlop();
+}
+
+// ─── Input ───────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['F5','F11','F12'].includes(e.key)) return;
+  e.preventDefault();
+
+  // 長押し連射をスロットル: 最初のキーダウンは即発火、リピート中は HOLD_INTERVAL ごとに発火
+  const now = Date.now();
+  if (e.repeat && now - lastSplatTime < HOLD_INTERVAL) return;
+  lastSplatTime = now;
+
+  const x = 90 + Math.random() * (W - 180);
+  const y = 90 + Math.random() * (H - 180);
+
+  let char = SPECIAL_KEYS[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key.slice(0,2));
+  createSplat(x, y, char);
+});
+
+mainCanvas.addEventListener('click', e => {
+  createSplat(e.clientX, e.clientY, '●');
+});
+
+mainCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  initAudio();
+  for (const t of e.changedTouches)
+    createSplat(t.clientX, t.clientY, '●');
+}, { passive: false });
+
+// ─── Clear ───────────────────────────────────────────────────
+document.getElementById('clear-btn').addEventListener('click', () => {
+  activeSplatters = [];
+  bgCtx.clearRect(0, 0, W, H);
+  splatCount = 0;
+  counterPill.textContent = '💧 0 ぱちゃん';
+
+  if (!firstPress) {
+    firstPress = true;
+    instructions.style.display = '';
+    requestAnimationFrame(() => instructions.classList.remove('fade-out'));
+  }
+});
+
+// ─── Animation loop ──────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  ctx.clearRect(0, 0, W, H);
+
+  const still = [];
+  for (const s of activeSplatters) {
+    s.update();
+    s.draw(ctx);
+    if (s.done) s.draw(bgCtx); // bake finished splat into background
+    else        still.push(s);
+  }
+  activeSplatters = still;
+}
+
+// ─── Init ────────────────────────────────────────────────────
+resize();
+window.addEventListener('resize', resize);
+animate();
+</script>
+</body>
+</html>

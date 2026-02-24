@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>かずあわせ！</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #080810;
+      --text: #ffffff;
+      --text-muted: rgba(255,255,255,.55);
+      --accent: #FFD700;
+      --pill-ghost: rgba(255,255,255,.08);
+      --pill-border: rgba(255,255,255,.13);
+    }
+
+    html, body {
+      width: 100%; min-height: 100%;
+      background: var(--bg);
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      user-select: none;
+    }
+
+    #star-canvas {
+      position: fixed; top: 0; left: 0;
+      width: 100%; height: 100%; z-index: 0; pointer-events: none;
+    }
+
+    #ui {
+      position: relative; z-index: 1;
+      min-height: 100vh;
+      display: flex; flex-direction: column;
+      align-items: center;
+    }
+
+    #top-bar {
+      width: 100%;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 28px; flex-shrink: 0;
+    }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.3rem, 3.5vw, 2.1rem);
+      color: var(--text);
+      text-shadow: 0 0 28px rgba(255,215,0,.5), 3px 3px 0 rgba(180,140,0,.4);
+      letter-spacing: .03em;
+    }
+
+    #score-display {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.1rem, 2.5vw, 1.5rem);
+      color: var(--accent);
+      text-shadow: 0 0 16px rgba(255,215,0,.5);
+    }
+
+    /* Card grid */
+    #card-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: clamp(8px, 2vw, 16px);
+      padding: clamp(8px, 2vw, 20px);
+      width: 100%;
+      max-width: 660px;
+      align-content: center;
+    }
+
+    .card {
+      aspect-ratio: 3/4;
+      perspective: 600px;
+      cursor: pointer;
+    }
+
+    .card-inner {
+      width: 100%; height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform .45s cubic-bezier(.4,0,.2,1);
+      border-radius: 14px;
+    }
+
+    .card.flipped .card-inner { transform: rotateY(180deg); }
+    .card.matched .card-inner { transform: rotateY(180deg); cursor: default; }
+
+    .card-face {
+      position: absolute; inset: 0;
+      border-radius: 14px;
+      backface-visibility: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    /* Back face */
+    .card-back {
+      background: linear-gradient(135deg, #1e1e44 0%, #0d0d22 100%);
+      border: 2px solid rgba(255,215,0,.2);
+    }
+
+    .card-back-pattern {
+      font-size: clamp(1.2rem, 4vw, 1.8rem);
+      opacity: .25;
+    }
+
+    /* Front face */
+    .card-front {
+      transform: rotateY(180deg);
+      background: linear-gradient(135deg, #252545 0%, #1a1a38 100%);
+      border: 2px solid rgba(255,215,0,.5);
+      font-size: clamp(1.8rem, 6vw, 3rem);
+    }
+
+    .card.matched .card-front {
+      background: linear-gradient(135deg, #2a3a12 0%, #1a2a0a 100%);
+      border-color: #88FF00;
+      box-shadow: 0 0 18px rgba(136,255,0,.35);
+    }
+
+    /* Mismatch shake */
+    .card.shake .card-inner {
+      animation: shake .35s ease;
+    }
+
+    @keyframes shake {
+      0%,100% { transform: rotateY(180deg) translateX(0); }
+      25%      { transform: rotateY(180deg) translateX(-6px); }
+      75%      { transform: rotateY(180deg) translateX(6px); }
+    }
+
+    /* Win overlay */
+    #win-overlay {
+      display: none;
+      position: fixed; inset: 0; z-index: 20;
+      background: rgba(0,0,0,.75);
+      align-items: center; justify-content: center;
+      flex-direction: column; gap: 24px;
+      text-align: center;
+    }
+
+    #win-overlay.show { display: flex; animation: fadeIn .5s ease; }
+
+    @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+
+    .win-text {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(2.2rem, 8vw, 4rem);
+      color: var(--accent);
+      text-shadow: 0 0 40px rgba(255,215,0,.7);
+    }
+
+    .win-sub {
+      font-size: clamp(1rem, 3vw, 1.4rem);
+      color: rgba(255,255,255,.7);
+      font-weight: 700;
+    }
+
+    /* Confetti canvas */
+    #confetti-canvas {
+      position: fixed; inset: 0; z-index: 19; pointer-events: none;
+    }
+
+    /* Bottom bar */
+    #bottom-bar {
+      width: 100%;
+      display: flex; align-items: center; justify-content: center;
+      gap: 12px; padding: 14px 28px 24px;
+    }
+
+    .pill {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(.9rem, 2vw, 1.1rem);
+      padding: 11px 22px; border-radius: 100px;
+      border: none; cursor: pointer;
+      transition: transform .15s;
+      white-space: nowrap;
+    }
+
+    .pill:hover  { transform: scale(1.06); }
+    .pill:active { transform: scale(.93); }
+
+    #back-btn {
+      background: rgba(255,255,255,.08); color: rgba(255,255,255,.7);
+      border: 1px solid var(--pill-border); backdrop-filter: blur(10px);
+    }
+
+    #back-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+
+    #retry-btn {
+      background: rgba(255,215,0,.85); color: #1a1200;
+      box-shadow: 0 4px 22px rgba(255,215,0,.4);
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="star-canvas"></canvas>
+<canvas id="confetti-canvas"></canvas>
+
+<div id="ui">
+  <div id="top-bar">
+    <div class="game-title">🃏 かずあわせ！</div>
+    <div id="score-display">🌟 0 / 6</div>
+  </div>
+
+  <div id="card-grid"></div>
+
+  <div id="bottom-bar">
+    <button class="pill" id="back-btn">🏠 ホームへ</button>
+    <button class="pill" id="retry-btn">🔄 もういちど</button>
+  </div>
+</div>
+
+<div id="win-overlay">
+  <div class="win-text">🎉 すごい！ぜんぶそろった！</div>
+  <div class="win-sub">All pairs found!</div>
+</div>
+
+<script src="shared.js"></script>
+<script>
+'use strict';
+const { drawStarBg, initAudio, playChime, playPop } = KidGames;
+
+// ── Background ────────────────────────────────────────────
+const starCanvas = document.getElementById('star-canvas');
+const starCtx    = starCanvas.getContext('2d');
+let W, H;
+function resize() {
+  W = starCanvas.width  = window.innerWidth;
+  H = starCanvas.height = window.innerHeight;
+  drawStarBg(starCtx, W, H);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── Confetti ──────────────────────────────────────────────
+const confCanvas = document.getElementById('confetti-canvas');
+const cCtx       = confCanvas.getContext('2d');
+const confetti   = [];
+let confettiActive = false;
+
+function spawnConfetti() {
+  const colors = ['#FF0044','#FFD700','#00FF88','#00CCFF','#FF00AA','#88FF00'];
+  for (let i = 0; i < 90; i++) {
+    confetti.push({
+      x: Math.random() * window.innerWidth,
+      y: -10 - Math.random() * 200,
+      vx: (Math.random()-0.5)*3,
+      vy: 2 + Math.random()*3,
+      r: 4 + Math.random()*6,
+      color: colors[Math.floor(Math.random()*colors.length)],
+      spin: Math.random()*Math.PI*2,
+      spinSpeed: (Math.random()-.5)*.15,
+      life: 0, max: 160+Math.random()*80,
+    });
+  }
+  confettiActive = true;
+}
+
+function animateConfetti() {
+  if (!confettiActive) return;
+  confCanvas.width = window.innerWidth;
+  confCanvas.height = window.innerHeight;
+  for (let i = confetti.length-1; i >= 0; i--) {
+    const c = confetti[i];
+    c.x += c.vx; c.y += c.vy; c.spin += c.spinSpeed; c.life++;
+    cCtx.save();
+    cCtx.translate(c.x, c.y);
+    cCtx.rotate(c.spin);
+    cCtx.globalAlpha = 1 - c.life/c.max;
+    cCtx.fillStyle   = c.color;
+    cCtx.fillRect(-c.r/2, -c.r/2, c.r, c.r*.55);
+    cCtx.restore();
+    if (c.life >= c.max) confetti.splice(i,1);
+  }
+  if (confetti.length > 0) requestAnimationFrame(animateConfetti);
+  else confettiActive = false;
+}
+
+// ── Game logic ────────────────────────────────────────────
+const PAIRS = ['🐶','🐱','🐰','🦊','🐻','🐼'];
+const GRID  = document.getElementById('card-grid');
+const scoreEl = document.getElementById('score-display');
+const winOverlay = document.getElementById('win-overlay');
+
+let cards       = [];
+let flipped     = [];
+let matched     = 0;
+let locked      = false;
+
+function shuffle(arr) {
+  for (let i = arr.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+function buildGrid() {
+  matched = 0; flipped = []; locked = false;
+  scoreEl.textContent = `🌟 0 / ${PAIRS.length}`;
+  winOverlay.classList.remove('show');
+  GRID.innerHTML = '';
+  cards = [];
+
+  const deck = shuffle([...PAIRS, ...PAIRS]);
+
+  deck.forEach((emoji, i) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.emoji = emoji;
+    card.dataset.idx   = i;
+    card.innerHTML = `
+      <div class="card-inner">
+        <div class="card-face card-back">
+          <div class="card-back-pattern">★</div>
+        </div>
+        <div class="card-face card-front">${emoji}</div>
+      </div>
+    `;
+    card.addEventListener('click', () => onCardClick(card));
+    GRID.appendChild(card);
+    cards.push(card);
+  });
+}
+
+function onCardClick(card) {
+  if (locked) return;
+  if (card.classList.contains('flipped')) return;
+  if (card.classList.contains('matched')) return;
+  initAudio();
+
+  card.classList.add('flipped');
+  playPop();
+  flipped.push(card);
+
+  if (flipped.length < 2) return;
+
+  locked = true;
+  const [a, b] = flipped;
+
+  if (a.dataset.emoji === b.dataset.emoji) {
+    // Match!
+    setTimeout(() => {
+      a.classList.add('matched');
+      b.classList.add('matched');
+      a.classList.remove('shake');
+      b.classList.remove('shake');
+      matched++;
+      scoreEl.textContent = `🌟 ${matched} / ${PAIRS.length}`;
+      playChime();
+      flipped = [];
+      locked  = false;
+      if (matched === PAIRS.length) {
+        setTimeout(() => {
+          winOverlay.classList.add('show');
+          spawnConfetti();
+          requestAnimationFrame(animateConfetti);
+        }, 400);
+      }
+    }, 350);
+  } else {
+    // Mismatch
+    setTimeout(() => {
+      a.classList.add('shake');
+      b.classList.add('shake');
+      setTimeout(() => {
+        a.classList.remove('flipped','shake');
+        b.classList.remove('flipped','shake');
+        flipped = [];
+        locked  = false;
+      }, 380);
+    }, 750);
+  }
+}
+
+buildGrid();
+
+document.getElementById('retry-btn').addEventListener('click', buildGrid);
+document.getElementById('back-btn').addEventListener('click', () => { location.href='index.html'; });
+</script>
+</body>
+</html>
